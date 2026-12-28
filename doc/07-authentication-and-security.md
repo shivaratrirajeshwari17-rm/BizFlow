@@ -126,7 +126,7 @@ The public file route decodes each path segment separately before joining, which
 ### 5.4 Frontend
 
 - [ ] Treat `localStorage.auth` as sensitive: clear on logout (already done), avoid logging tokens, prefer `httpOnly` cookies if you change the auth transport.
-- [ ] Remove `console.log` statements and the customization banner comments from `IdurarOs.tsx`, `store.ts`, `auth.service.ts`, `request/errorHandler.ts`, and `HeaderContainer.tsx`.
+- [ ] Remove `console.log` statements and the customization banner comments from `BizFlowOs.tsx`, `store.ts`, `auth.service.ts`, `request/errorHandler.ts`, and `HeaderContainer.tsx`.
 - [ ] If you add staff accounts, implement route guards in `AppRouter.tsx` **and** server-side middleware; UI-only hiding is not security.
 
 ---

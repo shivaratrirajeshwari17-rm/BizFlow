@@ -33,7 +33,7 @@ TypeScript, React, Node.js, Full-Stack Development, Product Design, UI/UX Design
 
 ## Projects
 
-- **IDURAR ERP CRM** (github.com/idurar/idurar-erp-crm): Open-source ERP/CRM — designed UI/UX and built the full stack solo; owner & principal maintainer; 900+ GitHub stars. TypeScript/React frontend, Node.js/Express/MongoDB backend, Pug PDF templates, auth, settings, invoicing.
+- **BizFlow ERP CRM** (formerly IDURAR ERP CRM): Open-source ERP/CRM — designed UI/UX and built the full stack solo; owner & principal maintainer; 900+ GitHub stars. TypeScript/React frontend, Node.js/Express/MongoDB backend, Pug PDF templates, auth, settings, invoicing.
 - **IDURAR SaaS** (cloud.idurarapp.com): Hosted ERP/CRM SaaS — same end-to-end design + engineering ownership.
 
 ## Experience

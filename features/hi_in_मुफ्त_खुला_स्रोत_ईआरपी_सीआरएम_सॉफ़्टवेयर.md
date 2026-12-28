@@ -1,6 +1,5 @@
 # IDURAR ओपन-सोर्स ईआरपी और सीआरएम सॉफ्टवेयर
 
-गिटहब: [https://github.com/idurar/idurar-erp-crm](https://github.com/idurar/idurar-erp-crm)
 डेमो: [https://www.idurarapp.com/open-source-erp-crm/](https://www.idurarapp.com/open-source-erp-crm/)
 वेबसाइट: [https://www.idurarapp.com](https://www.idurarapp.com)
 

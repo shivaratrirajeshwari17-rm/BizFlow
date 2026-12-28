@@ -187,7 +187,7 @@ Then rebuild/restart and test from the real SPA origin. See [07-authentication-a
 ### 4.1 Baseline
 
 ```bash
-cd /path/to/idurar-erp-crm
+cd /path/to/BizFlow
 git rev-parse --short HEAD
 git status --short
 node -v && npm -v

@@ -22,7 +22,7 @@ const DefaultApp = () => (
   </Localization>
 );
 
-export default function IdurarOs() {
+export default function BizFlowOs() {
   const { isLoggedIn }: any = useSelector(selectAuth);
   const navigate = useNavigate();
   const [installChecked, setInstallChecked]: any = useState(false);
@@ -87,9 +87,7 @@ export default function IdurarOs() {
     };
   }, [navigate]);
 
-  console.log(
-    '🚀 Welcome to IDURAR ERP CRM! Did you know that we also offer commercial customization services? Contact us at hello@idurarapp.com for more information.',
-  );
+  console.log('🚀 Welcome to BizFlow ERP CRM!');
 
   if (!installChecked) {
     return <PageLoader />;

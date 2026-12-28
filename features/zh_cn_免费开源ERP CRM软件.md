@@ -1,6 +1,5 @@
 # IDURAR 开源 ERP & CRM 软件
 
-GitHub: [https://github.com/idurar/idurar-erp-crm](https://github.com/idurar/idurar-erp-crm)
 演示: [https://www.idurarapp.com/open-source-erp-crm/](https://www.idurarapp.com/open-source-erp-crm/)
 网站: [https://www.idurarapp.com](https://www.idurarapp.com)
 

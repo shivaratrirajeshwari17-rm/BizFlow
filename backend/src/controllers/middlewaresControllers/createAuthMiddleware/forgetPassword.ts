@@ -74,7 +74,7 @@ const forgetPassword = async (req: Request, res: Response, { userModel }: { user
       email,
       name: user.name,
       link,
-      subject: 'Reset your password | idurar',
+      subject: 'Reset your password | BizFlow',
       idurar_app_email,
       type: 'passwordVerfication',
     });

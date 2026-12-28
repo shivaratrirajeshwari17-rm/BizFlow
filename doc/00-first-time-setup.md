@@ -179,7 +179,7 @@ Example response when configured but MongoDB unreachable:
 | Setup code | `backend/src/setup/setup.ts` (CLI), `backend/src/setup/installer.ts` (shared logic), `backend/src/setup/reset.ts` (CLI reset) |
 | Setup HTTP API | `backend/src/controllers/coreControllers/setup.ts` (`GET /api/setup/status`, `POST /api/setup`) |
 | Frontend wizard | `frontend/src/pages/Setup.tsx` |
-| Frontend boot check | `frontend/src/apps/IdurarOs.tsx` |
+| Frontend boot check | `frontend/src/apps/BizFlowOs.tsx` |
 
 ### Settings seed files
 

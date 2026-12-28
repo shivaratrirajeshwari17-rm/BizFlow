@@ -16,7 +16,7 @@ The app is not a configurable white-label platform; branding is spread across se
 | Primary color / radius | `frontend/src/locale/Localization.tsx` | AntD `ConfigProvider` tokens: `colorPrimary`, `colorLink`, `borderRadius`. |
 | Global CSS | `frontend/src/style/app.css` + `style/partials/*.css` | Override utility classes; note some hard-coded hex colors in components. |
 | PDF accent color | `backend/src/pdf/Invoice.pug` (and Offer/Quote/Payment) | Replace `#52008c` etc. |
-| Customization banners | `IdurarOs.tsx`, `redux/store.ts`, `auth/auth.service.ts`, `request/request.ts`, `HeaderContainer.tsx` | Remove console messages / comments before shipping. |
+| Customization banners | `BizFlowOs.tsx`, `redux/store.ts`, `auth/auth.service.ts`, `request/request.ts`, `HeaderContainer.tsx` | Remove console messages / comments before shipping. |
 | Legal / license | root `LICENSE` (AGPL-3.0), `README.md` | `backend/package.json` says "Fair-code License" — reconcile if you redistribute. |
 
 **Verification:** reload SPA, check sidebar/auth logos, open Settings and save a company change, download an invoice PDF, inspect logo and colors.
@@ -60,7 +60,7 @@ if (dict[lowerCaseKey]) return dict[lowerCaseKey];
 
 2. Add keys to `frontend/src/locale/translation/en_us.ts`.
 3. Add matching keys to `backend/src/locale/translation/en_us.ts` for PDF/email strings.
-4. For a second language: add a translation file, register it in `translation.ts`, `coreTranslation.ts`, `antdLocale.ts`, wire selection in `IdurarOs.tsx`/`ErpApp.tsx` boot, and update `backend/src/locale/useLanguage.ts` to honour `idurar_app_language`.
+4. For a second language: add a translation file, register it in `translation.ts`, `coreTranslation.ts`, `antdLocale.ts`, wire selection in `BizFlowOs.tsx`/`ErpApp.tsx` boot, and update `backend/src/locale/useLanguage.ts` to honour `idurar_app_language`.
 
 **Verification:** change a dictionary entry, hard-reload, confirm the exact string appears in both UI and PDF.
 

@@ -1,6 +1,5 @@
 # IDURAR Open-Source ERP & CRM Tarkvara
 
-GitHub: [https://github.com/idurar/idurar-erp-crm](https://github.com/idurar/idurar-erp-crm)
 Demo: [https://www.idurarapp.com/open-source-erp-crm/](https://www.idurarapp.com/open-source-erp-crm/)
 Veebisait: [https://www.idurarapp.com](https://www.idurarapp.com)
 

@@ -40,5 +40,5 @@ If your changes include visual updates, it would be helpful to provide screensho
 
 ## References
 
-- [Contributing Guidelines](https://github.com/idurar/idurar-erp-crm/blob/master/CONTRIBUTING.md)
+- [Contributing Guidelines](./CONTRIBUTING.md)
 - [Developer documentation](./doc)

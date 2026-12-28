@@ -44,7 +44,7 @@ flowchart TB
 ## 2. Repository layout
 
 ```text
-idurar-erp-crm/
+BizFlow/
 ├── backend/
 │   ├── .env                          # runtime config (committed placeholders; `.env` wins duplicates)
 │   ├── .env.local                    # runtime config (gitignored; only fills keys missing from `.env`)
@@ -76,7 +76,7 @@ idurar-erp-crm/
     ├── vite.config.ts                # alias @ → src, dev server :3000, /api proxy
     └── src/
         ├── main.tsx → RootApp.tsx    # BrowserRouter + Redux Provider + Suspense
-        ├── apps/                     # IdurarOs (auth gate), ErpApp (shell), Header, Navigation
+        ├── apps/                     # BizFlowOs (auth gate), ErpApp (shell), Header, Navigation
         ├── router/                   # routes.tsx, AppRouter, AuthRouter
         ├── pages/                    # screen-level config + composition
         ├── modules/                  # CrudModule, ErpPanelModule, InvoiceModule, AuthModule...
@@ -131,7 +131,7 @@ Note that `cors` reflects any origin (`origin: true`) with credentials. Recommen
 ```mermaid
 flowchart TD
   M[main.tsx] --> R[RootApp.tsx<br/>BrowserRouter + Provider + Suspense]
-  R --> O[IdurarOs.tsx]
+  R --> O[BizFlowOs.tsx]
   O -->|isLoggedIn = false| AR[AuthRouter<br/>/login, /forgetpassword, /resetpassword/:userId/:resetToken]
   O -->|isLoggedIn = true| L[Localization + AppContextProvider]
   L --> E[ErpApp.tsx]

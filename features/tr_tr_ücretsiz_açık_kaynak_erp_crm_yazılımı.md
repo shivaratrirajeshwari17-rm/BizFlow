@@ -1,6 +1,5 @@
 # IDURAR Açık Kaynaklı ERP ve CRM Yazılımı
 
-GitHub: [https://github.com/idurar/idurar-erp-crm](https://github.com/idurar/idurar-erp-crm)
 Demo: [https://www.idurarapp.com/open-source-erp-crm/](https://www.idurarapp.com/open-source-erp-crm/)
 Web sitesi: [https://www.idurarapp.com](https://www.idurarapp.com)
 

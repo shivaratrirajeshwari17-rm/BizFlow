@@ -12,7 +12,7 @@ const {
 
 import type { Request, Response } from 'express';
 
-const appInfo = { name: 'IDURAR', version: '4.1.0' };
+const appInfo = { name: 'BizFlow', version: '4.1.0' };
 
 const errorFor = (error: unknown) => {
   const err = error as { name?: string; message?: string };
@@ -182,7 +182,7 @@ const runSetup = async (req: Request, res: Response) => {
         connected: true,
         warnings: [],
       },
-      message: 'Successfully IDURAR App Setup',
+      message: 'Successfully BizFlow App Setup',
     });
   } catch (err: unknown) {
     const setupErr = err as { code?: string; message?: string };

@@ -4,7 +4,7 @@
     </a>
     <h1>Open Source ERP / CRM Accounting Invoice Quote</h1>
     <p align="center">
-        <p>IDURAR ERP CRM V.5</p>
+        <p>BizFlow ERP CRM</p>
     </p>
 
 
@@ -36,7 +36,7 @@ Based on Mern Stack (Node.js / Express.js / MongoDb / React.js ) 👨‍💻
 
 - Yes You can use IDURAR for free for personal or Commercial use.
 
-<img width="1403" alt="Open Source ERP CRM" src="https://github.com/idurar/idurar-erp-crm/assets/136928179/a6712286-7ca6-4822-8902-fb7523533ee8">
+![Open Source ERP CRM](./image.png)
 
 ## Free Open Source ERP / CRM App
 
@@ -161,19 +161,19 @@ Then confirm: login works, list pages load, create/edit/delete works, PDF downlo
 
 ## Contributing
 
-1.[How to contribute](https://github.com/idurar/idurar-erp-crm/blob/master/CONTRIBUTING.md#how-to-contribute)
+1.[How to contribute](./CONTRIBUTING.md#how-to-contribute)
 
-2.[Reporting issues](https://github.com/idurar/idurar-erp-crm/blob/master/CONTRIBUTING.md#reporting-issues)
+2.[Reporting issues](./CONTRIBUTING.md#reporting-issues)
 
-3.[Working on issues ](https://github.com/idurar/idurar-erp-crm/blob/master/CONTRIBUTING.md#working-on-issues)
+3.[Working on issues ](./CONTRIBUTING.md#working-on-issues)
 
-4.[Submitting pull requests](https://github.com/idurar/idurar-erp-crm/blob/master/CONTRIBUTING.md#submitting-pull-requests)
+4.[Submitting pull requests](./CONTRIBUTING.md#submitting-pull-requests)
 
-5.[Commit Guidelines](https://github.com/idurar/idurar-erp-crm/blob/master/CONTRIBUTING.md#commit-guidelines)
+5.[Commit Guidelines](./CONTRIBUTING.md#commit-guidelines)
 
-6.[Coding Guidelines](https://github.com/idurar/idurar-erp-crm/blob/master/CONTRIBUTING.md#coding-guidelines)
+6.[Coding Guidelines](./CONTRIBUTING.md#coding-guidelines)
 
-7.[Questions](https://github.com/idurar/idurar-erp-crm/blob/master/CONTRIBUTING.md#questions)
+7.[Questions](./CONTRIBUTING.md#questions)
 
 ## Show your support
 

@@ -76,7 +76,7 @@ backend/src/
   public/              # uploaded images + generated PDFs
 frontend/src/
   main.tsx → RootApp.tsx  # BrowserRouter + Provider + Suspense
-  apps/            # IdurarOs (auth gate), ErpApp (shell), Header, Navigation
+  apps/            # BizFlowOs (auth gate), ErpApp (shell), Header, Navigation
   router/          # routes.tsx, AppRouter, AuthRouter
   pages/           # screen-level config + composition
   modules/         # CrudModule, ErpPanelModule, InvoiceModule, AuthModule...
@@ -298,7 +298,7 @@ Follow the ERP engine: `pages/Project/index.tsx` → `ProjectDataTableModule`; `
 | Primary color / radius | `frontend/src/locale/Localization.tsx` | AntD `ConfigProvider` tokens: `colorPrimary`, `colorLink`, `borderRadius`. |
 | Global CSS | `frontend/src/style/app.css` + `style/partials/*.css` | Override utility classes; note some hard-coded hex colors in components. |
 | PDF accent color | `backend/src/pdf/Invoice.pug` (and Offer/Quote/Payment) | Replace `#52008c` etc. |
-| Customization banners | `IdurarOs.tsx`, `redux/store.ts`, `auth/auth.service.ts`, `request/request.ts`, `HeaderContainer.tsx` | Remove console messages/comments before shipping. |
+| Customization banners | `BizFlowOs.tsx`, `redux/store.ts`, `auth/auth.service.ts`, `request/request.ts`, `HeaderContainer.tsx` | Remove console messages/comments before shipping. |
 | Legal/license | root `LICENSE` (AGPL-3.0), `README.md`; `backend/package.json` says "Fair-code License" — reconcile if redistributing. |
 
 Verification: reload SPA, check sidebar/auth logos, open Settings and save a company change, download an invoice PDF, inspect logo and colors.
@@ -335,7 +335,7 @@ To get exact, editable copy:
    ```
 2. Add keys to `frontend/src/locale/translation/en_us.ts`.
 3. Add matching keys to `backend/src/locale/translation/en_us.ts` for PDF/email strings.
-4. For a second language: add a translation file, register in `translation.ts`, `coreTranslation.ts`, `antdLocale.ts`, wire selection in `IdurarOs.tsx`/`ErpApp.tsx` boot, update `backend/src/locale/useLanguage.ts` to honour `idurar_app_language`.
+4. For a second language: add a translation file, register in `translation.ts`, `coreTranslation.ts`, `antdLocale.ts`, wire selection in `BizFlowOs.tsx`/`ErpApp.tsx` boot, update `backend/src/locale/useLanguage.ts` to honour `idurar_app_language`.
 
 Verification: change a dictionary entry, hard-reload, confirm exact string in both UI and PDF.
 
