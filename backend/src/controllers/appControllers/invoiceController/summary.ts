@@ -3,16 +3,11 @@ const moment = require('moment');
 
 const Model = mongoose.model('Invoice');
 
-const { loadSettings } = require('@/middlewares/settings');
-
 import type { Request, Response } from 'express';
 
 const summary = async (req: Request, res: Response) => {
   let defaultType = 'month';
-
   const type = req.query.type as string | undefined;
-
-  const settings = await loadSettings();
 
   if (type) {
     if (['week', 'month', 'year'].includes(type)) {
@@ -27,180 +22,124 @@ const summary = async (req: Request, res: Response) => {
   }
 
   const currentDate = moment();
-  let startDate = currentDate.clone().startOf(defaultType);
-  let endDate = currentDate.clone().endOf(defaultType);
+  const startDate = currentDate.clone().startOf(defaultType);
+  const endDate = currentDate.clone().endOf(defaultType);
+  const dateFilter = type
+    ? { date: { $gte: startDate.toDate(), $lte: endDate.toDate() } }
+    : {};
 
   const statuses = ['draft', 'pending', 'overdue', 'paid', 'unpaid', 'partially'];
+  const activeStatusMatch = { $nin: ['draft', 'cancelled', 'refunded'] };
+  const netTotalExpr = { $max: [0, { $subtract: ['$total', { $ifNull: ['$discount', 0] }] }] };
+  const balanceDueExpr = {
+    $max: [
+      0,
+      {
+        $subtract: [
+          { $subtract: ['$total', { $ifNull: ['$discount', 0] }] },
+          { $ifNull: ['$credit', 0] },
+        ],
+      },
+    ],
+  };
 
-  const response = await Model.aggregate([
-    {
-      $match: {
-        removed: false,
-        // date: {
-        //   $gte: startDate.toDate(),
-        //   $lte: endDate.toDate(),
-        // },
+  const [response, unpaid] = await Promise.all([
+    Model.aggregate([
+      {
+        $match: {
+          removed: false,
+          ...dateFilter,
+        },
       },
-    },
-    {
-      $facet: {
-        totalInvoice: [
-          {
-            $group: {
-              _id: null,
-              total: {
-                $sum: '$total',
-              },
-              count: {
-                $sum: 1,
+      {
+        $facet: {
+          totalInvoice: [
+            { $match: { status: activeStatusMatch } },
+            {
+              $group: {
+                _id: null,
+                total: { $sum: netTotalExpr },
+                count: { $sum: 1 },
               },
             },
-          },
-          {
-            $project: {
-              _id: 0,
-              total: '$total',
-              count: '$count',
-            },
-          },
-        ],
-        statusCounts: [
-          {
-            $group: {
-              _id: '$status',
-              count: {
-                $sum: 1,
+            { $project: { _id: 0, total: 1, count: 1 } },
+          ],
+          allInvoiceCount: [{ $count: 'count' }],
+          statusCounts: [
+            { $group: { _id: '$status', count: { $sum: 1 } } },
+            { $project: { _id: 0, status: '$_id', count: 1 } },
+          ],
+          paymentStatusCounts: [
+            { $match: { status: activeStatusMatch } },
+            { $group: { _id: '$paymentStatus', count: { $sum: 1 } } },
+            { $project: { _id: 0, status: '$_id', count: 1 } },
+          ],
+          overdueCounts: [
+            {
+              $match: {
+                status: activeStatusMatch,
+                paymentStatus: { $in: ['unpaid', 'partially'] },
+                expiredDate: { $lt: new Date() },
               },
             },
-          },
-          {
-            $project: {
-              _id: 0,
-              status: '$_id',
-              count: '$count',
-            },
-          },
-        ],
-        paymentStatusCounts: [
-          {
-            $group: {
-              _id: '$paymentStatus',
-              count: {
-                $sum: 1,
-              },
-            },
-          },
-          {
-            $project: {
-              _id: 0,
-              status: '$_id',
-              count: '$count',
-            },
-          },
-        ],
-        overdueCounts: [
-          {
-            $match: {
-              expiredDate: {
-                $lt: new Date(),
-              },
-            },
-          },
-          {
-            $group: {
-              _id: '$status',
-              count: {
-                $sum: 1,
-              },
-            },
-          },
-          {
-            $project: {
-              _id: 0,
-              status: '$_id',
-              count: '$count',
-            },
-          },
-        ],
+            { $group: { _id: null, count: { $sum: 1 } } },
+            { $project: { _id: 0, status: { $literal: 'overdue' }, count: 1 } },
+          ],
+        },
       },
-    },
+    ]),
+    Model.aggregate([
+      {
+        $match: {
+          removed: false,
+          status: activeStatusMatch,
+          paymentStatus: { $in: ['unpaid', 'partially'] },
+          ...dateFilter,
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          total_amount: { $sum: balanceDueExpr },
+        },
+      },
+      { $project: { _id: 0, total_amount: 1 } },
+    ]),
   ]);
 
-  let result: Array<Record<string, unknown>> = [];
+  const totalInvoices = response[0]?.totalInvoice?.[0] || { total: 0, count: 0 };
+  const totalCount = response[0]?.allInvoiceCount?.[0]?.count || 0;
+  const pct = (count: number) => (totalCount > 0 ? Math.round((count / totalCount) * 100) : 0);
 
-  const totalInvoices = response[0].totalInvoice ? response[0].totalInvoice[0] : 0;
-  const totalCount = totalInvoices && typeof totalInvoices === 'object' ? (totalInvoices as { count: number }).count : 0;
-  const statusResult = response[0].statusCounts || [];
-  const paymentStatusResult = response[0].paymentStatusCounts || [];
-  const overdueResult = response[0].overdueCounts || [];
+  const statusResultMap = (response[0]?.statusCounts || []).map((item: any) => ({
+    ...item,
+    percentage: pct(item.count || 0),
+  }));
+  const paymentStatusResultMap = (response[0]?.paymentStatusCounts || []).map((item: any) => ({
+    ...item,
+    percentage: pct(item.count || 0),
+  }));
+  const overdueResultMap = (response[0]?.overdueCounts || []).map((item: any) => ({
+    status: 'overdue',
+    count: item.count || 0,
+    percentage: pct(item.count || 0),
+  }));
 
-  const statusResultMap = statusResult.map((item: Record<string, unknown>) => {
-    return {
-      ...item,
-      percentage: Math.round(((item.count as number) / totalCount) * 100),
-    };
-  });
-
-  const paymentStatusResultMap = paymentStatusResult.map((item: Record<string, unknown>) => {
-    return {
-      ...item,
-      percentage: Math.round(((item.count as number) / totalCount) * 100),
-    };
-  });
-
-  const overdueResultMap = overdueResult.map((item: Record<string, unknown>) => {
-    return {
-      ...item,
-      status: 'overdue',
-      percentage: Math.round(((item.count as number) / totalCount) * 100),
-    };
-  });
-
+  const result: Array<Record<string, unknown>> = [];
   statuses.forEach((status) => {
     const found = [...paymentStatusResultMap, ...statusResultMap, ...overdueResultMap].find(
       (item) => item.status === status
     );
-    if (found) {
-      result.push(found);
-    }
+    if (found) result.push(found);
   });
 
-  const unpaid = await Model.aggregate([
-    {
-      $match: {
-        removed: false,
-
-        // date: {
-        //   $gte: startDate.toDate(),
-        //   $lte: endDate.toDate(),
-        // },
-        paymentStatus: {
-          $in: ['unpaid', 'partially'],
-        },
-      },
-    },
-    {
-      $group: {
-        _id: null,
-        total_amount: {
-          $sum: {
-            $subtract: ['$total', '$credit'],
-          },
-        },
-      },
-    },
-    {
-      $project: {
-        _id: 0,
-        total_amount: '$total_amount',
-      },
-    },
-  ]);
-
   const finalResult = {
-    total: totalInvoices?.total,
-    total_undue: unpaid.length > 0 ? unpaid[0].total_amount : 0,
-    type,
+    total: Math.round(((totalInvoices.total || 0) + Number.EPSILON) * 100) / 100,
+    total_undue:
+      unpaid.length > 0
+        ? Math.round(((unpaid[0].total_amount || 0) + Number.EPSILON) * 100) / 100
+        : 0,
+    type: type || defaultType,
     performance: result,
   };
 

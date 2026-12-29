@@ -182,7 +182,13 @@ export default function ReadItem({ config, selectedItem }: any) {
           <Typography.Title level={5}>{translate('Payment Information')} :</Typography.Title>
         </Col>
         <Col sm={24} md={12} style={{ textAlign: 'right' }}>
-          <Button icon={<ExportOutlined />}>{translate('Show invoice')}</Button>
+          <Button
+            icon={<ExportOutlined />}
+            disabled={!invoice?._id}
+            onClick={() => invoice?._id && navigate(`/invoice/read/${invoice._id}`)}
+          >
+            {translate('Show invoice')}
+          </Button>
         </Col>
       </Row>
       <div

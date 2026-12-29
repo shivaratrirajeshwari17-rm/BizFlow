@@ -26,8 +26,11 @@ export default function RecordPayment({ config }: any) {
   const [maxAmount, setMaxAmount]: any = useState(0);
   useEffect(() => {
     if (currentInvoice) {
-      const { credit, total, discount } = currentInvoice;
-      setMaxAmount(calculate.sub(calculate.sub(total, discount), credit));
+      const credit = Number(currentInvoice.credit || 0);
+      const total = Number(currentInvoice.total || 0);
+      const discount = Number(currentInvoice.discount || 0);
+      const totalDue = Math.max(0, calculate.sub(total, discount));
+      setMaxAmount(Math.max(0, calculate.sub(totalDue, credit)));
     }
   }, [currentInvoice]);
   useEffect(() => {
@@ -42,11 +45,11 @@ export default function RecordPayment({ config }: any) {
   const onSubmit = (fieldsValue: any) => {
     if (currentInvoice) {
       const { _id: invoice } = currentInvoice;
-      const client = currentInvoice.client && currentInvoice.client._id;
+      const client = currentInvoice.client?._id || currentInvoice.client;
       fieldsValue = {
         ...fieldsValue,
         invoice,
-        client,
+        ...(client ? { client } : {}),
       };
     }
 
@@ -63,7 +66,7 @@ export default function RecordPayment({ config }: any) {
       <Form form={form} layout="vertical" onFinish={onSubmit}>
         <PaymentForm maxAmount={maxAmount} />
         <Form.Item>
-          <Button type="primary" htmlType="submit">
+          <Button type="primary" htmlType="submit" loading={isLoading} disabled={isLoading || maxAmount <= 0}>
             {translate('Record Payment')}
           </Button>
         </Form.Item>

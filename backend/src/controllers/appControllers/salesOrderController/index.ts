@@ -311,10 +311,18 @@ function modelController() {
     });
   };
 
-  // Convert Sales Order to Invoice
+  // Convert Sales Order to Invoice (atomically claimed to prevent duplicate conversions)
   methods.convert = async (req: Request, res: Response) => {
-    const salesOrder = await Model.findOne({ _id: req.params.id, removed: false }).populate('items.product').exec();
-    if (!salesOrder) {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        result: null,
+        message: 'Invalid Sales Order ID',
+      });
+    }
+
+    const existing = await Model.findOne({ _id: req.params.id, removed: false }).exec();
+    if (!existing) {
       return res.status(404).json({
         success: false,
         result: null,
@@ -322,7 +330,7 @@ function modelController() {
       });
     }
 
-    if (salesOrder.status === 'invoiced') {
+    if (existing.status === 'invoiced' || existing.convertedInvoice) {
       return res.status(400).json({
         success: false,
         result: null,
@@ -330,7 +338,7 @@ function modelController() {
       });
     }
 
-    if (salesOrder.status === 'cancelled') {
+    if (existing.status === 'cancelled') {
       return res.status(400).json({
         success: false,
         result: null,
@@ -338,79 +346,146 @@ function modelController() {
       });
     }
 
-    // If draft/pending, confirm reservation to deduction
-    if (['draft', 'pending'].includes(salesOrder.status)) {
-      for (const item of salesOrder.items) {
-        const productRef = resolveProductRef(item);
-        if (productRef && item.quantity) {
-          await stockService.confirmReservation({
-            productId: productRef,
-            quantity: item.quantity,
-            reference: salesOrder._id.toString(),
-            referenceModel: 'SalesOrder',
-            notes: `Stock confirmed from sales order ${salesOrder.number || salesOrder._id}`,
-            createdBy: (req as AuthenticatedRequest).admin?._id,
-          });
-        }
-      }
+    const originalStatus = existing.status;
+
+    // Atomically lock this sales order against concurrent conversion requests.
+    const salesOrder = await Model.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        removed: false,
+        status: originalStatus,
+        $or: [{ convertedInvoice: { $exists: false } }, { convertedInvoice: null }],
+      },
+      { $set: { status: 'invoiced', updated: new Date() } },
+      { new: false }
+    )
+      .populate('items.product')
+      .exec();
+
+    if (!salesOrder) {
+      return res.status(409).json({
+        success: false,
+        result: null,
+        message: 'Sales Order is already being converted or has already been converted',
+      });
     }
 
-    // Create Invoice from Sales Order
-    const nextInvoiceNumber = await increaseBySettingKey({
-      settingKey: 'last_invoice_number',
-    });
-    const currentYear = new Date().getFullYear();
+    const confirmedStock: Array<{ productId: string; quantity: number }> = [];
+    let createdInvoiceId: any = null;
 
-    const invoiceItems = salesOrder.items.map((item: any) => {
-      const mapped: any = {
-        product: item.product?._id || item.product,
-        itemName: item.itemName,
-        description: item.description,
-        quantity: item.quantity,
-        price: item.price,
-        total: item.total,
-      };
-      if (item.productSnapshot && item.productSnapshot.name) {
-        mapped.productSnapshot = item.productSnapshot;
+    try {
+      // If draft/pending, confirm reservation to deduction.
+      if (['draft', 'pending'].includes(originalStatus)) {
+        for (const item of salesOrder.items || []) {
+          const productRef = resolveProductRef(item);
+          if (productRef && item.quantity) {
+            await stockService.confirmReservation({
+              productId: productRef,
+              quantity: item.quantity,
+              reference: salesOrder._id.toString(),
+              referenceModel: 'SalesOrder',
+              notes: `Stock confirmed from sales order ${salesOrder.number || salesOrder._id}`,
+              createdBy: (req as AuthenticatedRequest).admin?._id,
+            });
+            confirmedStock.push({ productId: productRef, quantity: item.quantity });
+          }
+        }
       }
-      return mapped;
-    });
 
-    const invoice = await new InvoiceModel({
-      createdBy: salesOrder.createdBy,
-      date: new Date(),
-      expiredDate: salesOrder.expiredDate || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-      client: salesOrder.client,
-      items: invoiceItems,
-      taxRate: salesOrder.taxRate,
-      subTotal: salesOrder.subTotal,
-      taxTotal: salesOrder.taxTotal,
-      total: salesOrder.total,
-      currency: salesOrder.currency,
-      discount: salesOrder.discount,
-      status: 'pending',
-      notes: salesOrder.notes,
-      number: nextInvoiceNumber,
-      year: currentYear,
-    }).save();
+      // Create Invoice from Sales Order with atomic counter + safe fallback.
+      const counter = await increaseBySettingKey({
+        settingKey: 'last_invoice_number',
+      });
+      let nextInvoiceNumber = Number(counter);
+      if (!Number.isFinite(nextInvoiceNumber) || nextInvoiceNumber <= 0) {
+        const latest = await InvoiceModel.findOne({}).sort({ number: -1 }).select('number').lean().exec();
+        nextInvoiceNumber = (Number(latest?.number) || 0) + 1;
+      }
+      const currentYear = new Date().getFullYear();
 
-    const updatedInvoice = await InvoiceModel.findOneAndUpdate(
-      { _id: invoice._id },
-      { pdf: 'invoice-' + invoice._id + '.pdf' },
-      { new: true }
-    ).exec();
+      const invoiceItems = (salesOrder.items || []).map((item: any) => {
+        const mapped: any = {
+          product: item.product?._id || item.product,
+          itemName: item.itemName,
+          description: item.description,
+          quantity: item.quantity,
+          price: item.price,
+          total: item.total,
+        };
+        if (item.productSnapshot && item.productSnapshot.name) {
+          mapped.productSnapshot = item.productSnapshot;
+        }
+        return mapped;
+      });
 
-    // Update Sales Order status
-    await Model.findOneAndUpdate(
-      { _id: req.params.id, removed: false },
-      { status: 'invoiced', convertedInvoice: invoice._id }
-    ).exec();
+      const invoice = await new InvoiceModel({
+        createdBy: salesOrder.createdBy,
+        date: new Date(),
+        expiredDate: salesOrder.expiredDate || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        client: salesOrder.client,
+        items: invoiceItems,
+        taxRate: salesOrder.taxRate,
+        subTotal: salesOrder.subTotal,
+        taxTotal: salesOrder.taxTotal,
+        total: salesOrder.total,
+        currency: salesOrder.currency,
+        discount: salesOrder.discount || 0,
+        status: 'pending',
+        notes: salesOrder.notes,
+        number: nextInvoiceNumber,
+        year: currentYear,
+      }).save();
+      createdInvoiceId = invoice._id;
 
-    return res.status(200).json({
-      success: true,
-      result: updatedInvoice || invoice,
-      message: 'Sales Order converted to Invoice successfully',
-    });
+      const updatedInvoice = await InvoiceModel.findOneAndUpdate(
+        { _id: invoice._id },
+        { pdf: 'invoice-' + invoice._id + '.pdf' },
+        { new: true }
+      ).exec();
+
+      await Model.findOneAndUpdate(
+        { _id: req.params.id, removed: false },
+        { $set: { status: 'invoiced', convertedInvoice: invoice._id, updated: new Date() } }
+      ).exec();
+
+      return res.status(200).json({
+        success: true,
+        result: updatedInvoice || invoice,
+        message: 'Sales Order converted to Invoice successfully',
+      });
+    } catch (err) {
+      // Roll back order status, invoice (if created), and confirmed reservations.
+      if (createdInvoiceId) {
+        await InvoiceModel.deleteOne({ _id: createdInvoiceId }).exec();
+      }
+      for (const entry of confirmedStock) {
+        try {
+          await stockService.restoreStock({
+            productId: entry.productId,
+            quantity: entry.quantity,
+            reference: salesOrder._id.toString(),
+            referenceModel: 'SalesOrder',
+            notes: 'Sales order conversion rollback (restore stock)',
+            createdBy: (req as AuthenticatedRequest).admin?._id,
+          });
+          await stockService.reserveStock({
+            productId: entry.productId,
+            quantity: entry.quantity,
+            reference: salesOrder._id.toString(),
+            referenceModel: 'SalesOrder',
+            notes: 'Sales order conversion rollback (re-reserve)',
+            createdBy: (req as AuthenticatedRequest).admin?._id,
+          });
+        } catch (rollbackErr) {
+          console.error('Sales order conversion stock rollback failed:', rollbackErr);
+        }
+      }
+      await Model.findOneAndUpdate(
+        { _id: req.params.id, removed: false },
+        { $set: { status: originalStatus, updated: new Date() } }
+      ).exec();
+      throw err;
+    }
   };
 
   methods.mail = async (req: Request, res: Response) => {

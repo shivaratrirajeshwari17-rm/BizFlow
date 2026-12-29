@@ -8,10 +8,10 @@ export default function InventoryStock() {
   const translate = useLanguage();
   const entity = 'inventorystock';
   const searchConfig = {
-    displayLabels: ['product'],
-    searchFields: 'product.name',
+    displayLabels: ['type', 'notes'],
+    searchFields: 'product.name,product.sku,notes,reference',
   };
-  const deleteModalLabels = ['product'];
+  const deleteModalLabels = ['type', 'quantity'];
 
   const Labels = {
     PANEL_TITLE: translate('inventory_stock'),

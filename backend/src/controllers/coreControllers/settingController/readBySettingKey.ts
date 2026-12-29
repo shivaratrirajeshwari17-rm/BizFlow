@@ -18,6 +18,8 @@ const readBySettingKey = async (req: Request, res: Response) => {
 
   const result = await Model.findOne({
     settingKey,
+    removed: false,
+    isPrivate: false,
   });
 
   // If no results found, return document not found

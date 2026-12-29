@@ -20,12 +20,11 @@ export default function Payment({ config, currentItem }: any) {
   const [currentErp, setCurrentErp]: any = useState(currentItem);
 
   useEffect(() => {
-    const controller = new AbortController();
     if (currentItem) {
       const { invoice, _id, ...others } = currentItem;
-      setCurrentErp({ ...others, ...invoice, _id });
+      const invoiceId = invoice?._id || invoice;
+      setCurrentErp({ ...others, ...(typeof invoice === 'object' ? invoice : {}), _id, invoiceId });
     }
-    return () => controller.abort();
   }, [currentItem]);
 
   const [client, setClient]: any = useState({});
@@ -64,7 +63,8 @@ export default function Payment({ config, currentItem }: any) {
               </Button>,
               <Button
                 key={`${uniqueId()}`}
-                onClick={() => navigate(`/invoice/read/${currentErp._id}`)}
+                onClick={() => navigate(`/invoice/read/${currentErp.invoiceId || currentErp._id}`)}
+                disabled={!currentErp.invoiceId}
                 icon={<FileTextOutlined />}
               >
                 {translate('Show invoice')}
@@ -86,7 +86,7 @@ export default function Payment({ config, currentItem }: any) {
           lg={{ span: 10, order: 2, push: 4 }}
         >
           <div className="space50"></div>
-          <Descriptions title={`${translate('Client')} : ${currentErp.client.name}`} column={1}>
+          <Descriptions title={`${translate('Client')} : ${currentErp?.client?.name || translate('Guest')}`} column={1}>
             <Descriptions.Item label={translate('email')}>{client.email}</Descriptions.Item>
             <Descriptions.Item label={translate('Phone')}>{client.phone}</Descriptions.Item>
             <Divider dashed />

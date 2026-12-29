@@ -27,11 +27,14 @@ export default function UpdatePayment({ config, currentInvoice }: any) {
 
   useEffect(() => {
     if (currentInvoice) {
-      const { credit, total, discount, amount } = currentInvoice;
+      const credit = Number(currentInvoice.credit || 0);
+      const total = Number(currentInvoice.total || 0);
+      const discount = Number(currentInvoice.discount || 0);
+      const amount = Number(currentInvoice.amount || 0);
+      const totalDue = Math.max(0, calculate.sub(total, discount));
+      const creditExcludingCurrent = Math.max(0, calculate.sub(credit, amount));
 
-      setMaxAmount(
-        calculate.sub(calculate.sub(total, discount), (calculate.sub as any)((calculate.sub as any)(credit, amount)))
-      );
+      setMaxAmount(Math.max(0, calculate.sub(totalDue, creditExcludingCurrent)));
       const newInvoiceValues = { ...currentInvoice };
       if (newInvoiceValues.date) {
         newInvoiceValues.date = dayjs(newInvoiceValues.date);
@@ -43,7 +46,7 @@ export default function UpdatePayment({ config, currentInvoice }: any) {
   useEffect(() => {
     if (isSuccess) {
       form.resetFields();
-      dispatch(erp.resetAction({ actionType: 'recordPayment' }));
+      dispatch(erp.resetAction({ actionType: 'update' }));
       dispatch(erp.list({ entity }));
       navigate(`/${entity.toLowerCase()}/read/${currentInvoice._id}`);
     }
@@ -51,12 +54,12 @@ export default function UpdatePayment({ config, currentInvoice }: any) {
 
   const onSubmit = (fieldsValue: any) => {
     if (currentInvoice) {
-      const { _id: invoice } = currentInvoice;
-      const client = currentInvoice.client && currentInvoice.client._id;
+      const invoiceId = currentInvoice.invoiceId || currentInvoice.invoice?._id || currentInvoice.invoice;
+      const client = currentInvoice.client?._id || currentInvoice.client;
       fieldsValue = {
         ...fieldsValue,
-        invoice,
-        client,
+        ...(invoiceId ? { invoice: invoiceId } : {}),
+        ...(client ? { client } : {}),
       };
     }
 
@@ -75,7 +78,7 @@ export default function UpdatePayment({ config, currentInvoice }: any) {
         <Form form={form} layout="vertical" onFinish={onSubmit}>
           <PaymentForm maxAmount={maxAmount} />
           <Form.Item>
-            <Button type="primary" htmlType="submit">
+            <Button type="primary" htmlType="submit" loading={isLoading} disabled={isLoading}>
               {translate('Update')}
             </Button>
           </Form.Item>

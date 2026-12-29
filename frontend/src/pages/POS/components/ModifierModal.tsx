@@ -52,7 +52,7 @@ const ModifierModal: React.FC<ModifierModalProps> = ({ product, currency, open, 
       setQuantity(initial?.quantity && initial.quantity > 0 ? initial.quantity : 1);
       setNote(initial?.note || '');
     }
-  }, [open, product?._id]);
+  }, [open, product?._id, initial]);
 
   const unitPrice = useMemo(() => {
     if (!product) return 0;
@@ -155,7 +155,9 @@ const ModifierModal: React.FC<ModifierModalProps> = ({ product, currency, open, 
                     size="small"
                   >
                     {option.name}
-                    {option.priceDelta ? ` (${option.priceDelta > 0 ? '+' : ''}${option.priceDelta})` : ''}
+                    {option.priceDelta
+                      ? ` (${option.priceDelta > 0 ? '+' : ''}${formatMoney(option.priceDelta, currency)})`
+                      : ''}
                   </Button>
                 );
               })}

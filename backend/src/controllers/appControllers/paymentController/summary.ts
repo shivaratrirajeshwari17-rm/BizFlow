@@ -2,16 +2,12 @@ const mongoose = require('mongoose');
 const moment = require('moment');
 
 const Model = mongoose.model('Payment');
-const { loadSettings } = require('@/middlewares/settings');
 
 import type { Request, Response } from 'express';
 
 const summary = async (req: Request, res: Response) => {
   let defaultType = 'month';
-
   const type = req.query.type as string | undefined;
-
-  const settings = await loadSettings();
 
   if (type) {
     if (['week', 'month', 'year'].includes(type)) {
@@ -26,35 +22,29 @@ const summary = async (req: Request, res: Response) => {
   }
 
   const currentDate = moment();
-  let startDate = currentDate.clone().startOf(defaultType);
-  let endDate = currentDate.clone().endOf(defaultType);
+  const startDate = currentDate.clone().startOf(defaultType);
+  const endDate = currentDate.clone().endOf(defaultType);
+  const dateFilter = type
+    ? { date: { $gte: startDate.toDate(), $lte: endDate.toDate() } }
+    : {};
 
-  // get total amount of invoices
   const result = await Model.aggregate([
     {
       $match: {
         removed: false,
-
-        // date: {
-        //   $gte: startDate.toDate(),
-        //   $lte: endDate.toDate(),
-        // },
+        ...dateFilter,
       },
     },
     {
       $group: {
-        _id: null, // Group all documents into a single group
-        count: {
-          $sum: 1,
-        },
-        total: {
-          $sum: '$amount',
-        },
+        _id: null,
+        count: { $sum: 1 },
+        total: { $sum: '$amount' },
       },
     },
     {
       $project: {
-        _id: 0, // Exclude _id from the result
+        _id: 0,
         count: 1,
         total: 1,
       },
@@ -63,7 +53,13 @@ const summary = async (req: Request, res: Response) => {
 
   return res.status(200).json({
     success: true,
-    result: result.length > 0 ? result[0] : { count: 0, total: 0 },
+    result:
+      result.length > 0
+        ? {
+            count: result[0].count || 0,
+            total: Math.round(((result[0].total || 0) + Number.EPSILON) * 100) / 100,
+          }
+        : { count: 0, total: 0 },
     message: `Successfully fetched the summary of payment invoices for the last ${defaultType}`,
   });
 };

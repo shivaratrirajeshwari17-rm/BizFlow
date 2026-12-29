@@ -19,18 +19,15 @@ export default function CreateForm({ config, formElements, withUpload = false }:
   const [form] = Form.useForm();
   const translate = useLanguage();
   const onSubmit = (fieldsValue: any) => {
-    // Manually trim values before submission
-
-    if (fieldsValue.file && withUpload) {
-      fieldsValue.file = fieldsValue.file[0].originFileObj;
+    if (isLoading) return;
+    const payload = { ...fieldsValue };
+    if (payload.file && withUpload) {
+      payload.file = Array.isArray(payload.file)
+        ? payload.file[0]?.originFileObj
+        : payload.file;
     }
 
-    // const trimmedValues = Object.keys(fieldsValue).reduce((acc, key) => {
-    //   acc[key] = typeof fieldsValue[key] === 'string' ? fieldsValue[key].trim() : fieldsValue[key];
-    //   return acc;
-    // }, {});
-
-    dispatch(crud.create({ entity, jsonData: fieldsValue, withUpload }));
+    dispatch(crud.create({ entity, jsonData: payload, withUpload }));
   };
 
   useEffect(() => {
@@ -49,7 +46,7 @@ export default function CreateForm({ config, formElements, withUpload = false }:
       <Form form={form} layout="vertical" onFinish={onSubmit}>
         {formElements}
         <Form.Item>
-          <Button type="primary" htmlType="submit">
+          <Button type="primary" htmlType="submit" loading={isLoading} disabled={isLoading}>
             {translate('Submit')}
           </Button>
         </Form.Item>

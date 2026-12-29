@@ -4,7 +4,7 @@ const Model = mongoose.model('Setting');
 
 const updateBySettingKey = async ({ settingKey, settingValue }: { settingKey: string; settingValue: unknown }) => {
   try {
-    if (!settingKey || !settingValue) {
+    if (!settingKey || settingValue === undefined || settingValue === null) {
       return null;
     }
 

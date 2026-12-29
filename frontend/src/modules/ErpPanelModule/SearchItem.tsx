@@ -19,26 +19,35 @@ export default function Search({ config }: any) {
   const [options, setOptions]: any = useState([]);
 
   const { erpContextAction }: any = useErpContext();
-  const { panel, collapsedBox, readBox } = erpContextAction;
+  const { readPanel } = erpContextAction || {};
 
   const { result, isLoading, isSuccess }: any = useSelector(selectSearchedItems);
 
-  const isTyping: any = useRef(false);
+  const isTyping = useRef(false);
+  const delayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  let delayTimer: any = null;
   useEffect(() => {
-    isLoading && setOptions([{ label: '... Searching' }]);
+    if (isLoading) setOptions([{ label: '... Searching', value: '__loading__' }]);
   }, [isLoading]);
-  const onSearch = (searchText: any) => {
-    isTyping.current = true;
 
-    clearTimeout(delayTimer);
-    delayTimer = setTimeout(function () {
+  useEffect(() => {
+    return () => {
+      if (delayTimerRef.current) clearTimeout(delayTimerRef.current);
+    };
+  }, []);
+
+  const onSearch = (searchText: string) => {
+    isTyping.current = true;
+    if (delayTimerRef.current) clearTimeout(delayTimerRef.current);
+    delayTimerRef.current = setTimeout(() => {
       if (isTyping.current && searchText !== '') {
         dispatch(
-          (erp.search as any)(entity, {
-            question: searchText,
-            fields: searchFields,
+          erp.search({
+            entity,
+            options: {
+              q: searchText,
+              fields: searchFields,
+            },
           })
         );
       }
@@ -47,14 +56,13 @@ export default function Search({ config }: any) {
   };
 
   const onSelect = (data: any) => {
-    const currentItem = result.find((item: any) => {
-      return item[outputValue] === data;
-    });
-
+    if (data === '__loading__') return;
+    const currentItem = (Array.isArray(result) ? result : []).find(
+      (item: any) => item[outputValue] === data
+    );
+    if (!currentItem) return;
     dispatch(erp.currentItem({ data: currentItem }));
-    panel.open();
-    collapsedBox.open();
-    readBox.open();
+    readPanel?.open?.();
   };
 
   const onChange = (data: any) => {
@@ -66,13 +74,11 @@ export default function Search({ config }: any) {
   };
 
   useEffect(() => {
-    let optionResults: any[] = [];
-
-    result.map((item: any) => {
-      const labels = displayLabels.map((x: any) => item[x]).join(' ');
-      optionResults.push({ label: labels, value: item[outputValue] });
-    });
-
+    const items = Array.isArray(result) ? result : [];
+    const optionResults = items.map((item: any) => ({
+      label: displayLabels.map((x: any) => item[x]).filter(Boolean).join(' '),
+      value: item[outputValue],
+    }));
     setOptions(optionResults);
   }, [result]);
 

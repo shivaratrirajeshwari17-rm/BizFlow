@@ -35,26 +35,29 @@ const useMoney = () => {
     (money_format_settings ?? persistedSettings?.money_format_settings ?? {}) as MoneyFormatSettings;
 
   function currencyFormat({ amount = 0, currency_code }: MoneyFormatterArgs) {
-    return currency(amount).dollars() > 0 || !money_format_state.zero_format
-      ? currency(amount, {
-          separator: money_format_state.thousand_sep as string,
-          decimal: money_format_state.decimal_sep as string,
-          symbol: '',
-          precision: money_format_state.cent_precision as number,
-        }).format()
-      : 0 +
-          currency(amount, {
-            separator: money_format_state.thousand_sep as string,
-            decimal: money_format_state.decimal_sep as string,
-            symbol: '',
-            precision: money_format_state.cent_precision as number,
-          }).format();
+    const safeAmount = Number.isFinite(Number(amount)) ? Number(amount) : 0;
+    const formatted = currency(safeAmount, {
+      separator: (money_format_state.thousand_sep as string) ?? ',',
+      decimal: (money_format_state.decimal_sep as string) ?? '.',
+      symbol: '',
+      precision:
+        typeof money_format_state.cent_precision === 'number'
+          ? money_format_state.cent_precision
+          : 2,
+    }).format();
+    if (safeAmount < 0 || Math.abs(currency(safeAmount).dollars()) > 0 || !money_format_state.zero_format) {
+      return formatted;
+    }
+    return '0' + formatted;
   }
 
   function moneyFormatter({ amount = 0, currency_code }: MoneyFormatterArgs) {
+    const symbol = (money_format_state.currency_symbol as string) || (currency_code && currency_code !== 'NA' ? currency_code : '');
+    const formatted = currencyFormat({ amount, currency_code });
+    if (!symbol) return formatted;
     return money_format_state.currency_position === 'before'
-      ? money_format_state.currency_symbol + ' ' + currencyFormat({ amount, currency_code })
-      : currencyFormat({ amount, currency_code }) + ' ' + money_format_state.currency_symbol;
+      ? `${symbol} ${formatted}`
+      : `${formatted} ${symbol}`;
   }
 
   function amountFormatter({ amount = 0, currency_code }: MoneyFormatterArgs) {

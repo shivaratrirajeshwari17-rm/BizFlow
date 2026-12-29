@@ -26,7 +26,10 @@ function productEmoji(product: PosProduct, categoryIcon?: string): string {
 }
 
 const ProductCard: React.FC<ProductCardProps> = ({ product, categoryIcon, currency, compact, onAdd }) => {
-  const outOfStock = Boolean(product.trackStock) && Number(product.availableQuantity) <= 0;
+  const outOfStock =
+    Boolean(product.trackStock) &&
+    !product.allowBackorder &&
+    Number(product.availableQuantity) <= 0;
   const lowStock =
     Boolean(product.trackStock) &&
     !outOfStock &&

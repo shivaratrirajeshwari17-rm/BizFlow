@@ -20,6 +20,13 @@ const erpApiRouter = require('./routes/appRoutes/appApi');
 const fileUpload = require('express-fileupload');
 // create our Express app
 const app = express();
+app.disable('x-powered-by');
+app.use((_req: unknown, res: any, next: () => void) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
 
 // Rate limits key on req.ip. Trust only the local reverse proxy by default so
 // forwarded client addresses are used when the documented nginx setup is in
@@ -42,7 +49,7 @@ app.use(compression());
 app.use('/api', coreAuthRouter);
 app.use('/api', requireDatabase, adminAuth.isValidAuthToken, coreApiRouter);
 app.use('/api', requireDatabase, adminAuth.isValidAuthToken, erpApiRouter);
-app.use('/download', coreDownloadRouter);
+app.use('/download', requireDatabase, coreDownloadRouter);
 app.use('/public', corePublicRouter);
 
 // If that above routes didnt work, we 404 them and forward to error handler

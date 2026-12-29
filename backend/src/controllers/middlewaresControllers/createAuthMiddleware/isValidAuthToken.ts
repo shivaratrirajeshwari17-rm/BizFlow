@@ -15,9 +15,11 @@ const isValidAuthToken = async (
     const UserPassword = mongoose.model(userModel + 'Password');
     const User = mongoose.model(userModel);
 
-    // const token = req.cookies[`token_${cloud._id}`];
     const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1]; // Extract the token
+    const token =
+      typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+        ? authHeader.slice(7).trim()
+        : null;
 
     if (!token)
       return res.status(401).json({
@@ -27,7 +29,7 @@ const isValidAuthToken = async (
         jwtExpired: true,
       });
 
-    const verified = jwt.verify(token, process.env[jwtSecret]);
+    const verified = jwt.verify(token, process.env[jwtSecret], { algorithms: ['HS256'] });
 
     if (!verified)
       return res.status(401).json({
@@ -47,6 +49,14 @@ const isValidAuthToken = async (
         success: false,
         result: null,
         message: "User doens't Exist, authorization denied.",
+        jwtExpired: true,
+      });
+
+    if (user.enabled === false)
+      return res.status(403).json({
+        success: false,
+        result: null,
+        message: 'Your account is disabled.',
         jwtExpired: true,
       });
 
@@ -82,9 +92,8 @@ const isValidAuthToken = async (
     return res.status(isJwtError ? 401 : 500).json({
       success: false,
       result: null,
-      message: isJwtError ? 'Invalid or expired authentication token.' : err?.message,
-      error: isJwtError ? { name: err.name } : err,
-      controller: 'isValidAuthToken',
+      message: isJwtError ? 'Invalid or expired authentication token.' : 'Authentication error.',
+      ...(isJwtError ? { error: { name: err.name } } : {}),
       jwtExpired: true,
     });
   }

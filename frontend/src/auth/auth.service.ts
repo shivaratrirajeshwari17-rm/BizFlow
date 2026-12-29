@@ -8,7 +8,8 @@ export const login = async ({ loginData }: any) => {
   try {
     const response = await axios.post(
       API_BASE_URL + `login?timestamp=${new Date().getTime()}`,
-      loginData
+      loginData,
+      { withCredentials: true }
     );
 
     const { status, data } = response;
@@ -87,6 +88,7 @@ export const logout = async () => {
   try {
     // window.localStorage.clear();
     const response = await axios.post(API_BASE_URL + `logout?timestamp=${new Date().getTime()}`);
+    delete axios.defaults.headers.common['Authorization'];
     const { status, data } = response;
 
     successHandler(

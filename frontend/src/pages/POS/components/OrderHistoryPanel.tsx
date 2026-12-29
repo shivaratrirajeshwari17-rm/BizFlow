@@ -46,13 +46,8 @@ const OrderHistoryPanel: React.FC<OrderHistoryPanelProps> = ({
 }) => {
   const allOrders = [...heldOrders, ...orders];
 
-  const handleCancel = async (order: PosOrder) => {
-    try {
-      await onCancel(order);
-      notification.success({ message: 'Order cancelled' });
-    } catch {
-      notification.error({ message: 'Failed to cancel order' });
-    }
+  const handleCancel = (order: PosOrder) => {
+    onCancel(order);
   };
 
   if (allOrders.length === 0) {
@@ -69,18 +64,25 @@ const OrderHistoryPanel: React.FC<OrderHistoryPanelProps> = ({
       dataSource={allOrders}
       itemLayout="horizontal"
       size="small"
-      renderItem={(order) => (
-        <List.Item key={order._id} style={{ padding: '8px 0' }} actions={[
-          <Tooltip key="resume" title="Resume">
-            <Button key="resume" type="text" size="small" icon={<PlayCircleOutlined />} onClick={() => onResume(order)} />
-          </Tooltip>,
+      renderItem={(order) => {
+        const isFinal = order.status === 'completed' || order.status === 'cancelled';
+        const actions = [
+          !isFinal ? (
+            <Tooltip key="resume" title="Resume">
+              <Button type="text" size="small" icon={<PlayCircleOutlined />} onClick={() => onResume(order)} />
+            </Tooltip>
+          ) : null,
           <Tooltip key="view" title="View details">
-            <Button key="view" type="text" size="small" icon={<EditOutlined />} onClick={() => onView(order)} />
+            <Button type="text" size="small" icon={<EditOutlined />} onClick={() => onView(order)} />
           </Tooltip>,
-          <Tooltip key="cancel" title="Cancel">
-            <Button key="cancel" type="text" size="small" danger icon={<ClockCircleOutlined />} onClick={() => handleCancel(order)} />
-          </Tooltip>,
-        ]}>
+          !isFinal ? (
+            <Tooltip key="cancel" title="Cancel">
+              <Button type="text" size="small" danger icon={<ClockCircleOutlined />} onClick={() => handleCancel(order)} />
+            </Tooltip>
+          ) : null,
+        ].filter(Boolean);
+        return (
+        <List.Item key={order._id} style={{ padding: '8px 0' }} actions={actions}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <Text strong style={{ fontSize: 13 }} ellipsis title={order._id}>
               Order #{order.orderNumber || order._id?.slice(-6)}
@@ -107,7 +109,8 @@ const OrderHistoryPanel: React.FC<OrderHistoryPanelProps> = ({
             </div>
           </div>
         </List.Item>
-      )}
+        );
+      }}
     />
   );
 };

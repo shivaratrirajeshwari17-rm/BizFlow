@@ -28,8 +28,11 @@ const updatePassword = async (userModel: string, req: Request, res: Response) =>
 
   let { password } = req.body as { password?: string };
 
-  if (!password || password.length < 8)
+  if (typeof password !== 'string' || password.length < 8)
     return res.status(400).json({
+      success: false,
+      result: null,
+      message: 'The password needs to be at least 8 characters long.',
       msg: 'The password needs to be at least 8 characters long.',
     });
 
@@ -54,10 +57,11 @@ const updatePassword = async (userModel: string, req: Request, res: Response) =>
 
   const resultPassword = await UserPassword.findOneAndUpdate(
     { user: req.params.id, removed: false },
-    { $set: UserPasswordData },
     {
-      new: true, // return the new result instead of the old one
-    }
+      $set: { ...UserPasswordData, loggedSessions: [] },
+      $inc: { sessionVersion: 1 },
+    },
+    { new: true }
   ).exec();
 
   // Code to handle the successful response

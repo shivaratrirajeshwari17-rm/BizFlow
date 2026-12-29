@@ -5,28 +5,27 @@ import type { AuthenticatedRequest } from '@/types/common';
 
 const logout = async (req: Request, res: Response, { userModel }: { userModel: string }) => {
   const UserPassword = mongoose.model(userModel + 'Password');
-
-  // const token = req.cookies[`token_${cloud._id}`];
+  const reqUserName = userModel.toLowerCase();
+  const currentUser = (req as unknown as Record<string, { _id?: string } | undefined>)[reqUserName];
 
   const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1]; // Extract the token
+  const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
 
-  if (token)
-    await UserPassword.findOneAndUpdate(
-      { user: (req as AuthenticatedRequest).admin?._id },
-      { $pull: { loggedSessions: token } },
-      {
-        new: true,
-      }
-    ).exec();
-  else
-    await UserPassword.findOneAndUpdate(
-      { user: (req as AuthenticatedRequest).admin?._id },
-      { loggedSessions: [] },
-      {
-        new: true,
-      }
-    ).exec();
+  if (currentUser?._id) {
+    if (token) {
+      await UserPassword.findOneAndUpdate(
+        { user: currentUser._id, removed: false },
+        { $pull: { loggedSessions: token } },
+        { new: true }
+      ).exec();
+    } else {
+      await UserPassword.findOneAndUpdate(
+        { user: currentUser._id, removed: false },
+        { $set: { loggedSessions: [] } },
+        { new: true }
+      ).exec();
+    }
+  }
 
   return res.json({
     success: true,

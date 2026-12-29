@@ -27,11 +27,14 @@ export default function UpdateForm({ config, formElements, withUpload = false }:
   const [form] = Form.useForm();
 
   const onSubmit = (fieldsValue: any) => {
+    if (isLoading || !current?._id) return;
     const id = current._id;
     const payload: Record<string, any> = { ...fieldsValue };
 
     if (payload.file && withUpload) {
-      payload.file = payload.file[0].originFileObj;
+      payload.file = Array.isArray(payload.file)
+        ? payload.file[0]?.originFileObj
+        : payload.file;
     }
 
     for (const dateKey of ['birthday', 'date', 'expiredDate']) {
@@ -81,7 +84,7 @@ export default function UpdateForm({ config, formElements, withUpload = false }:
               paddingRight: '5px',
             }}
           >
-            <Button type="primary" htmlType="submit">
+            <Button type="primary" htmlType="submit" loading={isLoading} disabled={isLoading}>
               {translate('Save')}
             </Button>
           </Form.Item>

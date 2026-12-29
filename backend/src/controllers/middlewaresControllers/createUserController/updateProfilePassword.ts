@@ -20,16 +20,29 @@ const updateProfilePassword = async (userModel: string, req: Request, res: Respo
   };
   let { password, passwordCheck } = req.body as { password?: string; passwordCheck?: string };
 
-  if (!password || !passwordCheck)
-    return res.status(400).json({ msg: 'Not all fields have been entered.' });
+  if (typeof password !== 'string' || typeof passwordCheck !== 'string' || !password || !passwordCheck)
+    return res.status(400).json({
+      success: false,
+      result: null,
+      message: 'Not all fields have been entered.',
+      msg: 'Not all fields have been entered.',
+    });
 
   if (password.length < 8)
     return res.status(400).json({
+      success: false,
+      result: null,
+      message: 'The password needs to be at least 8 characters long.',
       msg: 'The password needs to be at least 8 characters long.',
     });
 
   if (password !== passwordCheck)
-    return res.status(400).json({ msg: 'Enter the same password twice for verification.' });
+    return res.status(400).json({
+      success: false,
+      result: null,
+      message: 'Enter the same password twice for verification.',
+      msg: 'Enter the same password twice for verification.',
+    });
 
   const isDemo = process.env.DEMO === 'true';
 
@@ -54,10 +67,11 @@ const updateProfilePassword = async (userModel: string, req: Request, res: Respo
 
   const resultPassword = await UserPassword.findOneAndUpdate(
     { user: userProfile._id, removed: false },
-    { $set: UserPasswordData },
     {
-      new: true, // return the new result instead of the old one
-    }
+      $set: { ...UserPasswordData, loggedSessions: [] },
+      $inc: { sessionVersion: 1 },
+    },
+    { new: true }
   ).exec();
 
   if (!resultPassword) {

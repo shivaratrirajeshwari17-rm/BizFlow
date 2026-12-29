@@ -1,6 +1,8 @@
 const pug = require('pug');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
+const { pathToFileURL } = require('url');
 const { spawn, execFileSync } = require('child_process');
 const moment = require('moment');
 function findChrome() {
@@ -13,6 +15,10 @@ function findChrome() {
     if (candidate && fs.existsSync(candidate)) return candidate;
   }
   const knownPaths = [
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
     'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
@@ -64,6 +70,10 @@ module.exports.generatePdf = async (
 
     // render pdf html
 
+    if (!pugFiles.includes(modelName.toLowerCase())) {
+      throw new Error(`Unsupported PDF model: ${modelName}`);
+    }
+
     if (pugFiles.includes(modelName.toLowerCase())) {
       // Compile Pug template
 
@@ -94,9 +104,10 @@ module.exports.generatePdf = async (
 
       settings.public_server_file = process.env.PUBLIC_SERVER_FILE;
 
-      // Support both legacy local paths and absolute img402 (or other) URLs
+      // Support only http(s) logo URLs to prevent file:// or non-HTTP schemes inside headless Chrome.
       if (settings.company_logo && !/^https?:\/\//i.test(settings.company_logo)) {
-        settings.company_logo = settings.public_server_file + settings.company_logo;
+        const joined = `${settings.public_server_file || ''}${settings.company_logo}`;
+        settings.company_logo = /^https?:\/\//i.test(joined) ? joined : '';
       }
 
       const htmlContent = pug.renderFile(path.join(__dirname, '../../pdf', modelName + '.pug'), {
@@ -109,16 +120,17 @@ module.exports.generatePdf = async (
       });
 
       const absoluteTarget = path.resolve(targetLocation);
-      const absoluteHtml = absoluteTarget.replace(/\.pdf$/i, '.html');
+      const absoluteHtml = absoluteTarget.replace(/\.pdf$/i, `-${crypto.randomUUID()}.html`);
       fs.mkdirSync(path.dirname(absoluteTarget), { recursive: true });
       fs.writeFileSync(absoluteHtml, htmlContent, 'utf8');
 
       const chrome = findChrome();
       if (!chrome) {
+        try { fs.unlinkSync(absoluteHtml); } catch { /* ignore */ }
         throw new Error('No Chrome/Chromium binary found for PDF generation.');
       }
 
-      const userDataDir = path.join(require('os').tmpdir(), 'idurar-chrome-profile');
+      const userDataDir = path.join(require('os').tmpdir(), `bizflow-chrome-${crypto.randomUUID()}`);
       fs.mkdirSync(userDataDir, { recursive: true });
       const args = [
         '--headless=new',
@@ -128,38 +140,37 @@ module.exports.generatePdf = async (
         `--user-data-dir=${userDataDir}`,
         '--no-pdf-header-footer',
         `--print-to-pdf=${absoluteTarget}`,
-        `file://${absoluteHtml}`,
+        pathToFileURL(absoluteHtml).href,
       ];
 
-      await new Promise<void>((resolve, reject) => {
-        const child = spawn(chrome, args, { stdio: 'ignore' });
-        const timer = setTimeout(() => {
-          try {
-            child.kill('SIGKILL');
-          } catch {
-            // ignore
-          }
-          resolve();
-        }, 30000);
-
-        child.on('exit', () => {
-          clearTimeout(timer);
-          resolve();
-        });
-        child.on('error', (error: unknown) => {
-          clearTimeout(timer);
-          reject(error);
-        });
-      });
-
-      if (!fs.existsSync(absoluteTarget)) {
-        throw new Error('PDF file was not generated.');
-      }
-
       try {
-        fs.unlinkSync(absoluteHtml);
-      } catch {
-        // ignore cleanup errors
+        await new Promise<void>((resolve, reject) => {
+          const child = spawn(chrome, args, { stdio: 'ignore' });
+          const timer = setTimeout(() => {
+            try {
+              child.kill('SIGKILL');
+            } catch {
+              // ignore
+            }
+            reject(new Error('PDF generation timed out.'));
+          }, 30000);
+
+          child.on('exit', () => {
+            clearTimeout(timer);
+            resolve();
+          });
+          child.on('error', (error: unknown) => {
+            clearTimeout(timer);
+            reject(error);
+          });
+        });
+
+        if (!fs.existsSync(absoluteTarget)) {
+          throw new Error('PDF file was not generated.');
+        }
+      } finally {
+        try { fs.unlinkSync(absoluteHtml); } catch { /* ignore */ }
+        try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { /* ignore */ }
       }
 
       if (callback) callback();

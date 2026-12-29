@@ -51,6 +51,12 @@ const summary = async (Model: any, req: Request, res: Response) => {
         ],
         activeClients: [
           {
+            $match: {
+              removed: false,
+              enabled: true,
+            },
+          },
+          {
             $lookup: {
               from: InvoiceModel.collection.name,
               localField: '_id', // Match _id from ClientModel

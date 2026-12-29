@@ -34,6 +34,8 @@ function includeToken() {
 
   if (auth?.current?.token) {
     axios.defaults.headers.common['Authorization'] = `Bearer ${auth.current.token}`;
+  } else {
+    delete axios.defaults.headers.common['Authorization'];
   }
 }
 

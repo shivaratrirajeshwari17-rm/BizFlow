@@ -2,17 +2,28 @@ const mongoose = require('mongoose');
 
 const Model = mongoose.model('Payment');
 const Invoice = mongoose.model('Invoice');
+const { calculate } = require('@/helpers');
 
 import type { Request, Response } from 'express';
 
 const remove = async (req: Request, res: Response) => {
-  // Find document by id and updates with the required fields
-  const previousPayment = await Model.findOne({
-    _id: req.params.id,
-    removed: false,
-  });
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    return res.status(400).json({
+      success: false,
+      result: null,
+      message: 'Invalid payment ID',
+    });
+  }
 
-  if (!previousPayment) {
+  const now = new Date();
+  // Atomically mark removed so concurrent deletes cannot double-subtract credit.
+  const result = await Model.findOneAndUpdate(
+    { _id: req.params.id, removed: false },
+    { $set: { removed: true, updated: now } },
+    { new: false }
+  ).exec();
+
+  if (!result) {
     return res.status(404).json({
       success: false,
       result: null,
@@ -20,50 +31,52 @@ const remove = async (req: Request, res: Response) => {
     });
   }
 
-  const { _id: paymentId, amount: previousAmount } = previousPayment;
-  const invoiceDoc = previousPayment.invoice;
-
-  // Find the document by id and delete it
-  let updates = {
-    removed: true,
-  };
-  const result = await Model.findOneAndUpdate(
-    { _id: req.params.id, removed: false },
-    { $set: updates },
-    {
-      new: true,
-    }
-  ).exec();
+  const paymentId = result._id;
+  const previousAmount = Number(result.amount || 0);
+  const invoiceDoc = result.invoice;
 
   if (invoiceDoc) {
-    const invoiceId = invoiceDoc.id || invoiceDoc._id;
-    const total = Number(invoiceDoc.total || 0);
-    const discount = Number(invoiceDoc.discount || 0);
-    const previousCredit = Number(invoiceDoc.credit || 0);
-    const nextCredit = Math.max(0, previousCredit - Number(previousAmount || 0));
-
-    let paymentStatus =
-      total - discount === nextCredit
-        ? 'paid'
-        : nextCredit > 0
-        ? 'partially'
-        : 'unpaid';
-
-    await Invoice.findOneAndUpdate(
-      { _id: invoiceId },
-      {
-        $pull: {
-          payment: paymentId,
+    const invoiceId = invoiceDoc.id || invoiceDoc._id || invoiceDoc;
+    const updatedInvoice = await Invoice.findOneAndUpdate(
+      { _id: invoiceId, removed: false },
+      [
+        {
+          $set: {
+            credit: {
+              $max: [0, { $subtract: [{ $ifNull: ['$credit', 0] }, previousAmount] }],
+            },
+            payment: {
+              $filter: {
+                input: { $ifNull: ['$payment', []] },
+                as: 'pid',
+                cond: { $ne: ['$$pid', paymentId] },
+              },
+            },
+            updated: now,
+          },
         },
-        $set: {
-          credit: nextCredit,
-          paymentStatus: paymentStatus,
-        },
-      },
-      {
-        new: true,
-      }
+      ],
+      { new: true }
     ).exec();
+
+    if (updatedInvoice) {
+      const totalDue = Math.max(
+        0,
+        calculate.sub(Number(updatedInvoice.total || 0), Number(updatedInvoice.discount || 0))
+      );
+      const nextCredit = Number(updatedInvoice.credit || 0);
+      const paymentStatus =
+        Math.abs(calculate.sub(totalDue, nextCredit)) < 0.005 || nextCredit >= totalDue
+          ? 'paid'
+          : nextCredit > 0
+          ? 'partially'
+          : 'unpaid';
+
+      await Invoice.findOneAndUpdate(
+        { _id: invoiceId, removed: false },
+        { $set: { paymentStatus, updated: now } }
+      ).exec();
+    }
   }
 
   return res.status(200).json({

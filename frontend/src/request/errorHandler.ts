@@ -33,6 +33,10 @@ const errorHandler = (error: AxiosError | unknown, options: Record<string, unkno
         duration: 20,
         maxCount: 1,
       });
+      notification.error({
+        message: 'Problem connecting to server',
+        description: 'Cannot connect to the server, Contact your Account administrator',
+      });
     }
     return {
       success: false,

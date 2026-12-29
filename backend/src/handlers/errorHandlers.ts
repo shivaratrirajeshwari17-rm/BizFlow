@@ -17,19 +17,21 @@ module.exports.catchErrors = (fn: (req: Request, res: Response, next: NextFuncti
           success: false,
           result: null,
           message: 'Required fields are not supplied',
-          controller: fn.name,
-          error: err,
-        });
-      } else {
-        // Server Error
-        return res.status(500).json({
-          success: false,
-          result: null,
-          message: err?.message ?? 'Internal server error',
-          controller: fn.name,
-          error: err,
         });
       }
+      if (err?.name === 'CastError' || err?.name === 'BSONTypeError') {
+        return res.status(400).json({
+          success: false,
+          result: null,
+          message: 'Invalid identifier format',
+        });
+      }
+      console.error(`[API Error] ${fn.name || 'handler'}:`, err?.message ?? error);
+      return res.status(500).json({
+        success: false,
+        result: null,
+        message: 'Internal server error',
+      });
     });
   };
 };
@@ -52,33 +54,26 @@ module.exports.notFound = (req: Request, res: Response, _next: NextFunction) => 
   In development we show good error messages so if we hit a syntax error or any other previously un-handled error, we can show good info on what happened
 */
 module.exports.developmentErrors = (error: unknown, _req: Request, res: Response, _next: NextFunction) => {
-  const err = error as { message?: string; status?: number; stack?: string };
-  const stack = err?.stack || '';
-  const errorDetails = {
-    message: err?.message,
-    status: err?.status,
-    stackHighlighted: stack.replace(/[a-z_-\d]+.js:\d+:\d+/gi, '<mark>$&</mark>'),
-  };
-  void errorDetails;
-
-  return res.status(500).json({
+  const err = error as { message?: string; status?: number; statusCode?: number; stack?: string };
+  const status = Number(err?.status || err?.statusCode) || 500;
+  return res.status(status).json({
     success: false,
     message: err?.message ?? 'Internal server error',
-    error: err,
   });
 };
 
 /*
   Production Error Handler
 
-  No stacktraces are leaked to admin
+  No stacktraces or internal error objects are leaked to clients.
 */
 module.exports.productionErrors = (error: unknown, _req: Request, res: Response, _next: NextFunction) => {
-  const err = error as { message?: string };
-  return res.status(500).json({
+  const err = error as { message?: string; status?: number; statusCode?: number };
+  const status = Number(err?.status || err?.statusCode) || 500;
+  const message = status >= 400 && status < 500 ? (err?.message || 'Bad request') : 'Internal server error';
+  return res.status(status).json({
     success: false,
-    message: err?.message ?? 'Internal server error',
-    error: err,
+    message,
   });
 };
 

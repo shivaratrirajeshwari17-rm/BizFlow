@@ -98,6 +98,7 @@ const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
 }) => {
   const [method, setMethod] = useState('cash');
   const [cashTendered, setCashTendered] = useState<number>(0);
+  const [cashManuallyEdited, setCashManuallyEdited] = useState(false);
   const [splitEnabled, setSplitEnabled] = useState(false);
   const [splitLines, setSplitLines] = useState<SalePaymentLine[]>([
     { method: 'cash', amount: 0 },
@@ -108,6 +109,7 @@ const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
   useEffect(() => {
     if (open) {
       setCashTendered(totals.total);
+      setCashManuallyEdited(false);
       setMethod('cash');
       setSplitEnabled(false);
       setSplitLines([
@@ -116,6 +118,14 @@ const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
       ]);
     }
   }, [open]);
+
+  // Keep cash tendered synced when tip/discount change while drawer is open,
+  // unless the cashier manually typed a custom tender amount.
+  useEffect(() => {
+    if (open && !cashManuallyEdited) {
+      setCashTendered(totals.total);
+    }
+  }, [open, totals.total, cashManuallyEdited]);
 
   const change = useMemo(() => {
     if (method !== 'cash') return 0;
@@ -344,17 +354,33 @@ const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
                 <InputNumber
                   min={0}
                   value={cashTendered}
-                  onChange={(value) => setCashTendered(Number(value) || 0)}
+                  onChange={(value) => {
+                    setCashManuallyEdited(true);
+                    setCashTendered(Number(value) || 0);
+                  }}
                   style={{ width: '100%', marginTop: 6 }}
                   addonAfter={currency}
                 />
                 <Space wrap style={{ marginTop: 8 }}>
                   {quickTenders.map((amount) => (
-                    <Button key={amount} size="large" onClick={() => setCashTendered(amount)}>
+                    <Button
+                      key={amount}
+                      size="large"
+                      onClick={() => {
+                        setCashManuallyEdited(true);
+                        setCashTendered(amount);
+                      }}
+                    >
                       {formatMoney(amount, currency)}
                     </Button>
                   ))}
-                  <Button size="large" onClick={() => setCashTendered(totals.subTotal)}>
+                  <Button
+                    size="large"
+                    onClick={() => {
+                      setCashManuallyEdited(false);
+                      setCashTendered(totals.total);
+                    }}
+                  >
                     Exact
                   </Button>
                 </Space>

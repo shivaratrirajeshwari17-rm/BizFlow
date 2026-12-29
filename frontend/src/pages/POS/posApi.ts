@@ -117,7 +117,7 @@ export const posApi = {
 
   deleteTable: async (id: string, tableId: string) => {
     const response = await request.del({ entity: `/pos/${id}/tables/${tableId}` });
-    return response;
+    return unwrap(response);
   },
 
   listOrdersQuery: async (
@@ -228,7 +228,12 @@ export const posApi = {
   },
 
   getAnalytics: async (id: string, from?: string, to?: string): Promise<PosAnalytics> => {
-    const query = [from ? `from=${from}` : '', to ? `to=${to}` : ''].filter(Boolean).join('&');
+    const query = [
+      from ? `from=${encodeURIComponent(from)}` : '',
+      to ? `to=${encodeURIComponent(to)}` : '',
+    ]
+      .filter(Boolean)
+      .join('&');
     const response = await request.get({ entity: `/pos/${id}/analytics${query ? `?${query}` : ''}` });
     return unwrap<PosAnalytics>(response);
   },

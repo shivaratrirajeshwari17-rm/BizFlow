@@ -85,17 +85,21 @@ async function resolveOrderItems(items: MenuItemInput[]) {
 
 function summarizeItems(items: any[], pos: any, options: { taxRate?: number; serviceChargeRate?: number; discount?: number; tip?: number }) {
   const subTotal = round2(items.reduce((sum, item) => calculate.add(sum, item.total), 0));
-  const taxRate = Number(options.taxRate ?? pos.config?.taxRate ?? 0);
-  const serviceChargeRate = Number(options.serviceChargeRate ?? pos.config?.serviceChargeRate ?? 0);
+  const rawTaxRate = Number(options.taxRate ?? pos.config?.taxRate ?? 0);
+  const rawServiceRate = Number(options.serviceChargeRate ?? pos.config?.serviceChargeRate ?? 0);
+  const taxRate = Number.isFinite(rawTaxRate) ? Math.max(0, rawTaxRate) : 0;
+  const serviceChargeRate = Number.isFinite(rawServiceRate) ? Math.max(0, rawServiceRate) : 0;
   const taxTotal = round2(calculate.multiply(subTotal, taxRate / 100));
   const serviceCharge = round2(calculate.multiply(subTotal, serviceChargeRate / 100));
-  const discount = Math.min(Number(options.discount) || 0, subTotal);
-  const tip = Number(options.tip) || 0;
-  let total = calculate.add(subTotal, taxTotal);
-  total = calculate.add(total, serviceCharge);
-  total = calculate.sub(total, discount);
-  total = calculate.add(total, tip);
-  total = Math.max(0, round2(total));
+  const rawDiscount = Number(options.discount) || 0;
+  const discount = Math.max(0, Math.min(rawDiscount, subTotal));
+  const rawTip = Number(options.tip) || 0;
+  const tip = Math.max(0, rawTip);
+  let grossTotal = calculate.add(subTotal, taxTotal);
+  grossTotal = calculate.add(grossTotal, serviceCharge);
+  grossTotal = calculate.add(grossTotal, tip);
+  grossTotal = Math.max(0, round2(grossTotal));
+  const total = Math.max(0, round2(calculate.sub(grossTotal, discount)));
 
   return {
     subTotal,
@@ -105,6 +109,7 @@ function summarizeItems(items: any[], pos: any, options: { taxRate?: number; ser
     serviceCharge,
     discount: round2(discount),
     tip: round2(tip),
+    grossTotal,
     total,
   };
 }
@@ -408,7 +413,9 @@ function modelController() {
           createdBy: adminId,
         };
         if (product) {
-          Object.assign(product, payload);
+          // Do not reset live stockQuantity when re-running sample initialization.
+          const { stockQuantity: _ignoredStock, ...rest } = payload;
+          Object.assign(product, rest);
           await product.save();
         } else {
           product = await new ProductModel(payload).save();
@@ -461,6 +468,27 @@ function modelController() {
     const categories = await ProductCategoryModel.find({ removed: false, enabled: true }).sort({ created: 1 }).exec();
     const products = await ProductModel.find({ removed: false, enabled: true }).populate('category', 'name').exec();
 
+    const mapProduct = (p: any) => ({
+      _id: p._id,
+      name: p.name,
+      description: p.description,
+      price: p.price,
+      sku: p.sku,
+      image: p.image || '',
+      station: p.station || 'kitchen',
+      prepTime: p.prepTime || 0,
+      trackStock: p.trackStock,
+      stockQuantity: p.stockQuantity,
+      availableQuantity:
+        typeof p.availableQuantity === 'number'
+          ? p.availableQuantity
+          : (p.stockQuantity || 0) - (p.reservedQuantity || 0),
+      minStock: p.minStock,
+      allowBackorder: p.allowBackorder,
+      modifierGroups: p.modifierGroups || [],
+    });
+
+    const knownCategoryIds = new Set(categories.map((c: any) => c._id.toString()));
     const menu = categories
       .map((cat: any) => ({
         _id: cat._id,
@@ -469,27 +497,23 @@ function modelController() {
         icon: pos.categories?.find((c: any) => c.name === cat.name)?.icon || '📦',
         products: products
           .filter((p: any) => p.category?._id?.toString() === cat._id.toString())
-          .map((p: any) => ({
-            _id: p._id,
-            name: p.name,
-            description: p.description,
-            price: p.price,
-            sku: p.sku,
-            image: p.image || '',
-            station: p.station || 'kitchen',
-            prepTime: p.prepTime || 0,
-            trackStock: p.trackStock,
-            stockQuantity: p.stockQuantity,
-            availableQuantity:
-              typeof p.availableQuantity === 'number'
-                ? p.availableQuantity
-                : (p.stockQuantity || 0) - (p.reservedQuantity || 0),
-            minStock: p.minStock,
-            allowBackorder: p.allowBackorder,
-            modifierGroups: p.modifierGroups || [],
-          })),
+          .map(mapProduct),
       }))
       .filter((c: any) => c.products.length > 0);
+
+    // Include uncategorized products or products whose category is disabled so nothing vanishes from POS.
+    const uncategorizedProducts = products
+      .filter((p: any) => !p.category?._id || !knownCategoryIds.has(p.category._id.toString()))
+      .map(mapProduct);
+    if (uncategorizedProducts.length > 0) {
+      menu.push({
+        _id: 'uncategorized',
+        name: 'Other',
+        color: '#8c8c8c',
+        icon: '📦',
+        products: uncategorizedProducts,
+      });
+    }
 
     const tables = await POSTableModel.find({ posId: id, removed: false }).sort({ number: 1 }).exec();
     const openShift = await POSShiftModel.findOne({ posId: id, status: 'open', removed: false }).exec();
@@ -599,10 +623,11 @@ function modelController() {
     if (orderType && orderType !== 'all') query.orderType = orderType;
     if (table) query.table = table;
     if (q) {
+      const escaped = String(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       query.$or = [
-        { 'customer.name': { $regex: q, $options: 'i' } },
-        { 'customer.phone': { $regex: q, $options: 'i' } },
-        { notes: { $regex: q, $options: 'i' } },
+        { 'customer.name': { $regex: escaped, $options: 'i' } },
+        { 'customer.phone': { $regex: escaped, $options: 'i' } },
+        { notes: { $regex: escaped, $options: 'i' } },
       ];
     }
     if (from || to) {
@@ -620,8 +645,11 @@ function modelController() {
   };
 
   methods.readOrder = async (req: Request, res: Response) => {
-    const { orderId } = req.params;
-    const order = await POSOrderModel.findOne({ _id: orderId, removed: false }).exec();
+    const { id, orderId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(orderId)) {
+      return res.status(400).json({ success: false, result: null, message: 'Invalid order ID' });
+    }
+    const order = await POSOrderModel.findOne({ _id: orderId, posId: id, removed: false }).exec();
     if (!order) {
       return res.status(404).json({ success: false, result: null, message: 'Order not found' });
     }
@@ -629,8 +657,32 @@ function modelController() {
   };
 
   methods.updateOrderStatus = async (req: Request, res: Response) => {
-    const { orderId } = req.params;
+    const { id, orderId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(orderId)) {
+      return res.status(400).json({ success: false, result: null, message: 'Invalid order ID' });
+    }
     const { status, kitchenStatus } = req.body || {};
+
+    const existing = await POSOrderModel.findOne({ _id: orderId, posId: id, removed: false }).exec();
+    if (!existing) {
+      return res.status(404).json({ success: false, result: null, message: 'Order not found' });
+    }
+    if (status && ['completed', 'cancelled'].includes(existing.status) && status !== existing.status) {
+      return res.status(409).json({
+        success: false,
+        result: null,
+        message: `Cannot change status of a ${existing.status} order`,
+      });
+    }
+
+    const ALLOWED_STATUSES = ['open', 'held', 'preparing', 'ready', 'served', 'completed', 'cancelled'];
+    const ALLOWED_KITCHEN = ['pending', 'in_progress', 'ready', 'served'];
+    if (status && !ALLOWED_STATUSES.includes(status)) {
+      return res.status(400).json({ success: false, result: null, message: 'Invalid order status' });
+    }
+    if (kitchenStatus && !ALLOWED_KITCHEN.includes(kitchenStatus)) {
+      return res.status(400).json({ success: false, result: null, message: 'Invalid kitchen status' });
+    }
 
     const update: Record<string, any> = { updated: new Date() };
     if (status) update.status = status;
@@ -641,32 +693,32 @@ function modelController() {
     if (status === 'served' || status === 'completed') update.kitchenStatus = 'served';
 
     const order = await POSOrderModel.findOneAndUpdate(
-      { _id: orderId, removed: false },
+      { _id: orderId, posId: id, removed: false },
       update,
-      { new: true }
+      { new: true, runValidators: true }
     ).exec();
 
-    if (!order) {
-      return res.status(404).json({ success: false, result: null, message: 'Order not found' });
-    }
-
-    if (status === 'completed' || status === 'served') {
-      if (order.table) {
-        await POSTableModel.findOneAndUpdate({ _id: order.table }, { status: 'cleaning', currentOrder: undefined }).exec();
-      }
+    if (status === 'completed' && order?.table) {
+      await POSTableModel.findOneAndUpdate(
+        { _id: order.table, posId: id },
+        { status: 'cleaning', currentOrder: undefined, updated: new Date() }
+      ).exec();
     }
 
     return res.status(200).json({ success: true, result: order, message: 'Order updated' });
   };
 
   methods.updateOrderItemStatus = async (req: Request, res: Response) => {
-    const { orderId, itemId } = req.params;
+    const { id, orderId, itemId } = req.params;
     const { prepStatus } = req.body || {};
+    if (!mongoose.Types.ObjectId.isValid(orderId)) {
+      return res.status(400).json({ success: false, result: null, message: 'Invalid order ID' });
+    }
     if (!['queued', 'preparing', 'ready', 'served'].includes(prepStatus)) {
       return res.status(400).json({ success: false, result: null, message: 'Invalid prep status' });
     }
 
-    const order = await POSOrderModel.findOne({ _id: orderId, removed: false }).exec();
+    const order = await POSOrderModel.findOne({ _id: orderId, posId: id, removed: false }).exec();
     if (!order) {
       return res.status(404).json({ success: false, result: null, message: 'Order not found' });
     }
@@ -688,20 +740,39 @@ function modelController() {
   };
 
   methods.cancelOrder = async (req: Request, res: Response) => {
-    const { orderId } = req.params;
+    const { id, orderId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(orderId)) {
+      return res.status(400).json({ success: false, result: null, message: 'Invalid order ID' });
+    }
+
+    const existing = await POSOrderModel.findOne({ _id: orderId, posId: id, removed: false }).exec();
+    if (!existing) {
+      return res.status(404).json({ success: false, result: null, message: 'Order not found' });
+    }
+    if (existing.status === 'completed' || existing.invoice) {
+      return res.status(409).json({
+        success: false,
+        result: null,
+        message: 'Cannot cancel a completed order. Issue a refund/credit adjustment on the linked invoice instead.',
+      });
+    }
+    if (existing.status === 'cancelled') {
+      return res.status(400).json({ success: false, result: null, message: 'Order is already cancelled' });
+    }
+
     const order = await POSOrderModel.findOneAndUpdate(
-      { _id: orderId, removed: false },
+      { _id: orderId, posId: id, removed: false, status: { $nin: ['completed', 'cancelled'] } },
       { status: 'cancelled', updated: new Date() },
       { new: true }
     ).exec();
 
     if (!order) {
-      return res.status(404).json({ success: false, result: null, message: 'Order not found' });
+      return res.status(409).json({ success: false, result: null, message: 'Order cannot be cancelled in its current state' });
     }
     if (order.table) {
       await POSTableModel.findOneAndUpdate(
-        { _id: order.table },
-        { status: 'available', currentOrder: undefined }
+        { _id: order.table, posId: id },
+        { status: 'available', currentOrder: undefined, updated: new Date() }
       ).exec();
     }
 
@@ -737,14 +808,21 @@ function modelController() {
   };
 
   methods.updateTable = async (req: Request, res: Response) => {
-    const { tableId } = req.params;
+    const { id, tableId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(tableId)) {
+      return res.status(400).json({ success: false, result: null, message: 'Invalid table ID' });
+    }
     const allowed = ['name', 'number', 'seats', 'section', 'status', 'shape', 'x', 'y', 'currentOrder', 'enabled'];
     const update: Record<string, any> = { updated: new Date() };
     for (const key of allowed) {
       if (req.body && req.body[key] !== undefined) update[key] = req.body[key];
     }
     if (update.status === 'available') update.currentOrder = undefined;
-    const table = await POSTableModel.findOneAndUpdate({ _id: tableId, removed: false }, update, { new: true }).exec();
+    const table = await POSTableModel.findOneAndUpdate(
+      { _id: tableId, posId: id, removed: false },
+      update,
+      { new: true, runValidators: true }
+    ).exec();
     if (!table) {
       return res.status(404).json({ success: false, result: null, message: 'Table not found' });
     }
@@ -752,9 +830,25 @@ function modelController() {
   };
 
   methods.deleteTable = async (req: Request, res: Response) => {
-    const { tableId } = req.params;
+    const { id, tableId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(tableId)) {
+      return res.status(400).json({ success: false, result: null, message: 'Invalid table ID' });
+    }
+    const activeOrder = await POSOrderModel.findOne({
+      posId: id,
+      table: tableId,
+      removed: false,
+      status: { $in: ['open', 'held', 'preparing', 'ready', 'served'] },
+    }).exec();
+    if (activeOrder) {
+      return res.status(409).json({
+        success: false,
+        result: null,
+        message: 'Cannot delete a table with an active order',
+      });
+    }
     const table = await POSTableModel.findOneAndUpdate(
-      { _id: tableId, removed: false },
+      { _id: tableId, posId: id, removed: false },
       { removed: true, updated: new Date() },
       { new: true }
     ).exec();
@@ -806,6 +900,10 @@ function modelController() {
     const { id } = req.params;
     const adminId = (req as AuthenticatedRequest).admin?._id;
     const { openingFloat = 0, notes = '' } = req.body || {};
+    const parsedFloat = Number(openingFloat);
+    if (!Number.isFinite(parsedFloat) || parsedFloat < 0) {
+      return res.status(400).json({ success: false, result: null, message: 'Opening float must be a non-negative number' });
+    }
 
     const existing = await POSShiftModel.findOne({ posId: id, status: 'open', removed: false }).exec();
     if (existing) {
@@ -817,8 +915,8 @@ function modelController() {
       status: 'open',
       openedBy: adminId,
       openedAt: new Date(),
-      openingFloat: Number(openingFloat) || 0,
-      expectedCash: Number(openingFloat) || 0,
+      openingFloat: round2(parsedFloat),
+      expectedCash: round2(parsedFloat),
       notes,
       createdBy: adminId,
     }).save();
@@ -827,16 +925,33 @@ function modelController() {
   };
 
   methods.closeShift = async (req: Request, res: Response) => {
-    const { shiftId } = req.params;
+    const { id, shiftId } = req.params;
     const adminId = (req as AuthenticatedRequest).admin?._id;
     const { closingCash = 0, notes } = req.body || {};
+    if (!mongoose.Types.ObjectId.isValid(shiftId)) {
+      return res.status(400).json({ success: false, result: null, message: 'Invalid shift ID' });
+    }
+    const parsedClosing = Number(closingCash);
+    if (!Number.isFinite(parsedClosing) || parsedClosing < 0) {
+      return res.status(400).json({ success: false, result: null, message: 'Closing cash must be a non-negative number' });
+    }
 
-    const shift = await POSShiftModel.findOne({ _id: shiftId, removed: false, status: 'open' }).exec();
+    // Atomically claim the open shift so concurrent close requests cannot double-close it.
+    const shift = await POSShiftModel.findOneAndUpdate(
+      { _id: shiftId, posId: id, removed: false, status: 'open' },
+      { $set: { status: 'closed', closedBy: adminId, closedAt: new Date(), updated: new Date() } },
+      { new: true }
+    ).exec();
     if (!shift) {
       return res.status(404).json({ success: false, result: null, message: 'Open shift not found' });
     }
 
-    const orders = await POSOrderModel.find({ shift: shift._id, removed: false, paymentStatus: 'paid', status: 'completed' }).exec();
+    const orders = await POSOrderModel.find({
+      shift: shift._id,
+      removed: false,
+      paymentStatus: { $in: ['paid', 'partially'] },
+      status: 'completed',
+    }).exec();
 
     let cashSales = 0;
     let cardSales = 0;
@@ -849,7 +964,7 @@ function modelController() {
     for (const order of orders) {
       tips = calculate.add(tips, order.tip || 0);
       discounts = calculate.add(discounts, order.discount || 0);
-      totalSales = calculate.add(totalSales, order.total || 0);
+      totalSales = calculate.add(totalSales, order.paidTotal ?? order.total ?? 0);
       for (const payment of order.payments || []) {
         const amount = Number(payment.amount) || 0;
         if (payment.method === 'cash') cashSales = calculate.add(cashSales, amount);
@@ -859,13 +974,13 @@ function modelController() {
       }
     }
 
-    const expectedCash = round2(calculate.add(shift.openingFloat || 0, cashSales));
-    shift.status = 'closed';
-    shift.closedBy = adminId;
-    shift.closedAt = new Date();
-    shift.closingCash = Number(closingCash) || 0;
+    const cashDropsTotal = Number(shift.cashDrops) || 0;
+    const expectedCash = round2(
+      calculate.sub(calculate.add(shift.openingFloat || 0, cashSales), cashDropsTotal)
+    );
+    shift.closingCash = round2(parsedClosing);
     shift.expectedCash = expectedCash;
-    shift.difference = round2(calculate.sub(Number(closingCash) || 0, expectedCash));
+    shift.difference = round2(calculate.sub(round2(parsedClosing), expectedCash));
     shift.totalSales = round2(totalSales);
     shift.cashSales = round2(cashSales);
     shift.cardSales = round2(cardSales);
@@ -892,14 +1007,21 @@ function modelController() {
       cashSales: 0,
       cardSales: 0,
       mobileSales: 0,
+      otherSales: 0,
+      expectedCash: open ? round2(open.openingFloat || 0) : 0,
       tips: 0,
       discounts: 0,
     };
     if (open) {
-      const orders = await POSOrderModel.find({ shift: open._id, removed: false, paymentStatus: 'paid', status: 'completed' }).exec();
+      const orders = await POSOrderModel.find({
+        shift: open._id,
+        removed: false,
+        paymentStatus: { $in: ['paid', 'partially'] },
+        status: 'completed',
+      }).exec();
       for (const order of orders) {
         live.orders += 1;
-        live.totalSales = calculate.add(live.totalSales, order.total || 0);
+        live.totalSales = calculate.add(live.totalSales, order.paidTotal ?? order.total ?? 0);
         live.tips = calculate.add(live.tips, order.tip || 0);
         live.discounts = calculate.add(live.discounts, order.discount || 0);
         for (const payment of order.payments || []) {
@@ -907,8 +1029,21 @@ function modelController() {
           if (payment.method === 'cash') live.cashSales = calculate.add(live.cashSales, amount);
           else if (payment.method === 'card') live.cardSales = calculate.add(live.cardSales, amount);
           else if (payment.method === 'mobile') live.mobileSales = calculate.add(live.mobileSales, amount);
+          else live.otherSales = calculate.add(live.otherSales, amount);
         }
       }
+      const cashDropsTotal = Number(open.cashDrops) || 0;
+      live = {
+        orders: live.orders,
+        totalSales: round2(live.totalSales),
+        cashSales: round2(live.cashSales),
+        cardSales: round2(live.cardSales),
+        mobileSales: round2(live.mobileSales),
+        otherSales: round2(live.otherSales),
+        expectedCash: round2(calculate.sub(calculate.add(open.openingFloat || 0, live.cashSales), cashDropsTotal)),
+        tips: round2(live.tips),
+        discounts: round2(live.discounts),
+      };
     }
 
     return res.status(200).json({ success: true, result: { openShift: open, live }, message: 'Shift report' });
@@ -924,7 +1059,8 @@ function modelController() {
       return res.status(200).json({ success: true, result: { loyalty: null, client: null, recentOrders: [] }, message: 'No query' });
     }
 
-    const regex = { $regex: q, $options: 'i' };
+    const escaped = String(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = { $regex: escaped, $options: 'i' };
     const loyalty = await POSLoyaltyModel.findOne({ posId: id, removed: false, $or: [{ phone: regex }, { name: regex }] }).exec();
     const client = await ClientModel.findOne({ removed: false, $or: [{ phone: regex }, { name: regex }, { email: regex }] }).exec();
 
@@ -971,6 +1107,20 @@ function modelController() {
         if (!order) {
           return res.status(404).json({ success: false, result: null, message: 'Order not found' });
         }
+        if (order.status === 'completed' || order.invoice) {
+          return res.status(409).json({
+            success: false,
+            result: null,
+            message: 'Order has already been settled',
+          });
+        }
+        if (order.status === 'cancelled') {
+          return res.status(400).json({
+            success: false,
+            result: null,
+            message: 'Cannot settle a cancelled order',
+          });
+        }
         items = (order.items || []).map((item: any) => item.toObject ? item.toObject() : item);
         orderType = order.orderType || orderType;
         const rawTable = order.table as unknown;
@@ -991,39 +1141,68 @@ function modelController() {
       }
 
       const totals = summarizeItems(items, pos, {
-        taxRate: body.taxRate,
-        serviceChargeRate: body.serviceChargeRate,
-        discount: body.discount,
-        tip: body.tip,
+        taxRate: body.taxRate ?? order?.taxRate,
+        serviceChargeRate: body.serviceChargeRate ?? order?.serviceChargeRate,
+        discount: body.discount ?? order?.discount,
+        tip: body.tip ?? order?.tip,
       });
 
-      // Determine settlement lines.
+      // Determine settlement lines. Reject negative lines and overpayments.
       const paymentInput: { method?: string; amount?: number; ref?: string }[] =
         Array.isArray(body.payments) && body.payments.length > 0
           ? body.payments
           : [{ method: body.paymentMethod || 'cash', amount: totals.total, ref: '' }];
 
-      const payments = paymentInput.map((p) => ({
-        method: ['cash', 'card', 'mobile', 'other'].includes(String(p.method)) ? String(p.method) : 'cash',
-        amount: round2(Number(p.amount) || 0),
-        ref: p.ref || '',
-      }));
+      for (const p of paymentInput) {
+        const amt = Number(p.amount);
+        if (!Number.isFinite(amt) || amt < 0) {
+          return res.status(400).json({
+            success: false,
+            result: null,
+            message: 'Payment line amounts must be non-negative finite numbers',
+          });
+        }
+      }
+
+      const payments = paymentInput
+        .map((p) => ({
+          method: ['cash', 'card', 'mobile', 'other'].includes(String(p.method)) ? String(p.method) : 'cash',
+          amount: round2(Number(p.amount) || 0),
+          ref: p.ref || '',
+        }))
+        .filter((p) => p.amount > 0);
       const paidTotal = round2(payments.reduce((sum, p) => calculate.add(sum, p.amount), 0));
+      if (paidTotal > totals.total + 0.005) {
+        return res.status(400).json({
+          success: false,
+          result: null,
+          message: `Payment total (${paidTotal}) exceeds order total (${totals.total})`,
+        });
+      }
       const paymentStatus: 'paid' | 'partially' | 'unpaid' =
         paidTotal >= totals.total - 0.005 ? 'paid' : paidTotal > 0 ? 'partially' : 'unpaid';
 
-      const cashTendered = Number(body.cashTendered) || 0;
+      const cashTendered = Math.max(0, Number(body.cashTendered) || 0);
       const cashPaid = payments.filter((p) => p.method === 'cash').reduce((s, p) => calculate.add(s, p.amount), 0);
       const change = cashTendered > cashPaid ? round2(calculate.sub(cashTendered, cashPaid)) : 0;
 
-      // Validate stock before mutating anything.
+      // Aggregate quantities across duplicate product lines before stock validation.
+      const qtyByProduct = new Map<string, { quantity: number; name: string }>();
       for (const item of items) {
         if (!item.product) continue;
-        const product = await ProductModel.findOne({ _id: item.product, removed: false }).exec();
-        if (!product) throw new Error(`Product not found: ${item.itemName}`);
+        const key = String(item.product);
+        const prev = qtyByProduct.get(key);
+        qtyByProduct.set(key, {
+          quantity: (prev?.quantity || 0) + Number(item.quantity || 0),
+          name: item.itemName,
+        });
+      }
+      for (const [productId, { quantity, name }] of qtyByProduct.entries()) {
+        const product = await ProductModel.findOne({ _id: productId, removed: false }).exec();
+        if (!product) throw new Error(`Product not found: ${name}`);
         if (product.trackStock && !product.allowBackorder) {
           const available = (product.stockQuantity || 0) - (product.reservedQuantity || 0);
-          if (available < item.quantity) {
+          if (available < quantity) {
             throw new Error(`Insufficient stock for "${product.name}". Available: ${available}`);
           }
         }
@@ -1052,6 +1231,8 @@ function modelController() {
         };
       });
 
+      // Store gross total (before discount) on Invoice to match the canonical ERP contract:
+      // totalDue = invoice.total - invoice.discount (prevents double-subtracting discount).
       const invoice = await new InvoiceModel({
         createdBy: adminId,
         date: new Date(),
@@ -1061,11 +1242,11 @@ function modelController() {
         taxRate: totals.taxRate,
         subTotal: totals.subTotal,
         taxTotal: totals.taxTotal,
-        total: totals.total,
+        total: totals.grossTotal,
         currency: pos.config?.currency || 'USD',
         discount: totals.discount,
         status: 'sent',
-        notes: `POS Sale (${orderType})${notes ? ': ' + notes : ''}${totals.tip > 0 ? ` (Tip: ${totals.tip})` : ''}`,
+        notes: `POS Sale (${orderType})${notes ? ': ' + notes : ''}${totals.serviceCharge > 0 ? ` (Service: ${totals.serviceCharge})` : ''}${totals.tip > 0 ? ` (Tip: ${totals.tip})` : ''}`,
         number: invoiceNumber,
         year: currentYear,
       }).save();
@@ -1167,6 +1348,7 @@ function modelController() {
         order.paidTotal = paidTotal;
         order.paymentStatus = finalPaymentStatus;
         order.invoice = invoice._id;
+        order.shift = openShift?._id || order.shift;
         Object.assign(order, totals);
         order.currency = pos.config?.currency || 'USD';
         order.updated = new Date();
@@ -1181,36 +1363,50 @@ function modelController() {
         ).exec();
       }
 
-      // Loyalty stamp.
+      // Loyalty stamp (only for fully paid positive-value orders).
       let loyalty = null;
-      if (customerPhone) {
-        loyalty = await POSLoyaltyModel.findOne({ posId: id, removed: false, phone: customerPhone }).exec();
-        if (!loyalty) {
-          loyalty = await new POSLoyaltyModel({
-            posId: id,
-            name: customerName || 'POS Customer',
-            phone: customerPhone,
-            stamps: 0,
-            createdBy: adminId,
-          }).save();
-        }
-        loyalty.name = customerName || loyalty.name;
-        loyalty.stamps = (loyalty.stamps || 0) + 1;
-        loyalty.totalOrders = (loyalty.totalOrders || 0) + 1;
-        loyalty.totalSpent = round2(calculate.add(loyalty.totalSpent || 0, totals.total));
-        loyalty.lastOrderAt = new Date();
+      if (customerPhone && finalPaymentStatus === 'paid' && totals.total > 0) {
+        loyalty = await POSLoyaltyModel.findOneAndUpdate(
+          { posId: id, removed: false, phone: customerPhone },
+          {
+            $setOnInsert: {
+              posId: id,
+              phone: customerPhone,
+              createdBy: adminId,
+            },
+            $set: {
+              name: customerName || 'POS Customer',
+              lastOrderAt: new Date(),
+              updated: new Date(),
+            },
+            $inc: {
+              stamps: 1,
+              totalOrders: 1,
+              totalSpent: round2(totals.total),
+            },
+          },
+          { upsert: true, new: true }
+        ).exec();
+        const threshold = loyalty.rewardThreshold || 9;
+        let needsSave = false;
         for (const item of items) {
           if (item.itemName && !(loyalty.favoriteItems || []).includes(item.itemName)) {
-            if ((loyalty.favoriteItems || []).length < 12) loyalty.favoriteItems.push(item.itemName);
+            if ((loyalty.favoriteItems || []).length < 12) {
+              loyalty.favoriteItems.push(item.itemName);
+              needsSave = true;
+            }
           }
         }
-        if (loyalty.stamps >= (loyalty.rewardThreshold || 9)) {
-          loyalty.stamps = loyalty.stamps - (loyalty.rewardThreshold || 9);
+        if ((loyalty.stamps || 0) >= threshold) {
+          loyalty.stamps = (loyalty.stamps || 0) - threshold;
           loyalty.rewardsAvailable = (loyalty.rewardsAvailable || 0) + 1;
           loyalty.totalRewards = (loyalty.totalRewards || 0) + 1;
+          needsSave = true;
         }
-        loyalty.updated = new Date();
-        await loyalty.save();
+        if (needsSave) {
+          loyalty.updated = new Date();
+          await loyalty.save();
+        }
       }
 
       return res.status(200).json({
@@ -1240,9 +1436,17 @@ function modelController() {
   // ------------------------------------------------------------------
   methods.getAnalytics = async (req: Request, res: Response) => {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, result: null, message: 'Invalid POS ID' });
+    }
     const { from, to } = req.query as Record<string, string>;
 
-    const match: Record<string, any> = { posId: new mongoose.Types.ObjectId(id), removed: false, status: 'completed' };
+    const match: Record<string, any> = {
+      posId: new mongoose.Types.ObjectId(id),
+      removed: false,
+      status: 'completed',
+      paymentStatus: { $in: ['paid', 'partially'] },
+    };
     if (from || to) {
       match.created = {};
       if (from) match.created.$gte = new Date(from);

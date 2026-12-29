@@ -107,7 +107,7 @@ export default function HeaderContent() {
         }}
         trigger={['click']}
         placement="bottomRight"
-        {...({ stye: { width: '280px', float: 'right' } } as any)}
+        styles={{ root: { width: '280px' } }}
       >
         {/* <Badge dot> */}
         <Avatar

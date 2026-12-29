@@ -18,7 +18,14 @@ const updateManySetting = async (req: Request, res: Response) => {
   }
 
   for (const setting of settings) {
-    if (!setting.hasOwnProperty('settingKey') || !setting.hasOwnProperty('settingValue')) {
+    if (
+      !setting ||
+      typeof setting !== 'object' ||
+      !Object.prototype.hasOwnProperty.call(setting, 'settingKey') ||
+      !Object.prototype.hasOwnProperty.call(setting, 'settingValue') ||
+      typeof setting.settingKey !== 'string' ||
+      !setting.settingKey.trim()
+    ) {
       settingsHasError = true;
       break;
     }
@@ -27,24 +34,24 @@ const updateManySetting = async (req: Request, res: Response) => {
 
     updateDataArray.push({
       updateOne: {
-        filter: { settingKey: settingKey },
-        update: { settingValue: settingValue },
+        filter: { settingKey: settingKey.trim(), removed: false, isPrivate: false },
+        update: { $set: { settingValue } },
       },
     });
   }
 
-  if (updateDataArray.length === 0) {
-    return res.status(202).json({
-      success: false,
-      result: null,
-      message: 'No settings provided ',
-    });
-  }
   if (settingsHasError) {
-    return res.status(202).json({
+    return res.status(400).json({
       success: false,
       result: null,
       message: 'Settings provided has Error',
+    });
+  }
+  if (updateDataArray.length === 0) {
+    return res.status(400).json({
+      success: false,
+      result: null,
+      message: 'No settings provided ',
     });
   }
   const result = await Model.bulkWrite(updateDataArray);

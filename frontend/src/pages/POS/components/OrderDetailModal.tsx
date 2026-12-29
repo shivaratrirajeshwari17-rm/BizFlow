@@ -16,47 +16,6 @@ interface OrderDetailModalProps {
   onCancel: (order: PosOrder) => void;
 }
 
-const columns: ColumnType<any>[] = [
-  {
-    title: 'Item',
-    dataIndex: 'itemName',
-    key: 'itemName',
-    render: (text: string, record: any) => (
-      <Space>
-        <Text strong>{text}</Text>
-        {record.note ? <Tag style={{ fontSize: 10 }}>{record.note}</Tag> : null}
-      </Space>
-    ),
-  },
-  {
-    title: 'Qty',
-    dataIndex: 'quantity',
-    key: 'quantity',
-    align: 'center',
-  },
-  {
-    title: 'Price',
-    dataIndex: 'price',
-    key: 'price',
-    align: 'right',
-    render: (price: number) => formatMoney(Number(price) || 0),
-  },
-  {
-    title: 'Total',
-    dataIndex: 'total',
-    key: 'total',
-    align: 'right',
-    render: (total: number) => formatMoney(Number(total) || 0),
-  },
-  {
-    title: 'Status',
-    dataIndex: 'prepStatus',
-    key: 'prepStatus',
-    align: 'center',
-    render: (status: string) => <Tag color="blue">{status || 'pending'}</Tag>,
-  },
-];
-
 const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   open,
   order,
@@ -65,7 +24,52 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   onEdit,
   onCancel,
 }) => {
+  const columns: ColumnType<any>[] = React.useMemo(
+    () => [
+      {
+        title: 'Item',
+        dataIndex: 'itemName',
+        key: 'itemName',
+        render: (text: string, record: any) => (
+          <Space>
+            <Text strong>{text}</Text>
+            {record.note ? <Tag style={{ fontSize: 10 }}>{record.note}</Tag> : null}
+          </Space>
+        ),
+      },
+      {
+        title: 'Qty',
+        dataIndex: 'quantity',
+        key: 'quantity',
+        align: 'center',
+      },
+      {
+        title: 'Price',
+        dataIndex: 'price',
+        key: 'price',
+        align: 'right',
+        render: (price: number) => formatMoney(Number(price) || 0, currency),
+      },
+      {
+        title: 'Total',
+        dataIndex: 'total',
+        key: 'total',
+        align: 'right',
+        render: (total: number) => formatMoney(Number(total) || 0, currency),
+      },
+      {
+        title: 'Status',
+        dataIndex: 'prepStatus',
+        key: 'prepStatus',
+        align: 'center',
+        render: (status: string) => <Tag color="blue">{status || 'pending'}</Tag>,
+      },
+    ],
+    [currency]
+  );
+
   const canEdit = Boolean(order) && order?.status !== 'cancelled';
+  const canCancel = Boolean(order) && !['completed', 'cancelled'].includes(order?.status || '');
   const items = (order?.items || []).map((item, index) => ({
     key: item._id || `item-${index}`,
     itemName: item.itemName,
@@ -181,8 +185,8 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
           <Button
             danger
             icon={<DeleteOutlined />}
-            onClick={() => canEdit && onCancel(order!)}
-            disabled={!canEdit}
+            onClick={() => canCancel && onCancel(order!)}
+            disabled={!canCancel}
           />
         </Tooltip>
       </div>

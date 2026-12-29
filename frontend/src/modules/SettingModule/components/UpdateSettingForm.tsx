@@ -17,18 +17,23 @@ export default function UpdateSettingForm({ config, children, withUpload, upload
   const [form] = Form.useForm();
 
   const onSubmit = (fieldsValue: any) => {
-    console.log('🚀 ~ onSubmit ~ fieldsValue:', fieldsValue);
     if (withUpload) {
-      if (fieldsValue.file) {
-        fieldsValue.file = fieldsValue.file[0].originFileObj;
-      } else {
+      const uploaded = Array.isArray(fieldsValue.file)
+        ? fieldsValue.file[0]?.originFileObj
+        : fieldsValue.file;
+      if (!uploaded) {
         notification.error({
           message: translate('Please select a file to upload.'),
         });
         return;
-      } 
+      }
+      // Backend /setting/upload/:settingKey expects multipart field name 'settingValue'
       dispatch(
-        settingsAction.upload({ entity, settingKey: uploadSettingKey, jsonData: fieldsValue })
+        settingsAction.upload({
+          entity,
+          settingKey: uploadSettingKey,
+          jsonData: { settingValue: uploaded },
+        })
       );
     } else {
       const settings: any[] = [];
@@ -41,14 +46,12 @@ export default function UpdateSettingForm({ config, children, withUpload, upload
     }
   };
 
-
-
-
   useEffect(() => {
-    const current = result[settingsCategory];
-
-    form.setFieldsValue(current);
-  }, [result]);
+    const current = result?.[settingsCategory];
+    if (current) {
+      form.setFieldsValue(current);
+    }
+  }, [result, settingsCategory, form]);
 
   return (
     <div>

@@ -19,13 +19,13 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { settingsAction } from '@/redux/settings/actions';
 // import { StatusTag } from '@/components/Tag';
 
-function SaveForm({ form, translate }: any) {
+function SaveForm({ form, translate, isLoading }: any) {
   const handelClick = () => {
-    form.submit();
+    if (!isLoading) form.submit();
   };
 
   return (
-    <Button onClick={handelClick} type="primary" icon={<PlusOutlined />}>
+    <Button onClick={handelClick} type="primary" icon={<PlusOutlined />} loading={isLoading} disabled={isLoading}>
       {translate('update')}
     </Button>
   );
@@ -164,7 +164,7 @@ export default function UpdateItem({ config, UpdateForm }: any) {
           >
             {translate('Cancel')}
           </Button>,
-          <SaveForm translate={translate} form={form} key={`${uniqueId()}`} />,
+          <SaveForm translate={translate} form={form} isLoading={isLoading} key="save" />,
         ]}
         style={{
           padding: '20px 0px',

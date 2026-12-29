@@ -23,12 +23,10 @@ const login = async (req: Request, res: Response, { userModel }: { userModel: st
 
   const { error, value } = objectSchema.validate({ email, password });
   if (error) {
-    return res.status(409).json({
+    return res.status(400).json({
       success: false,
       result: null,
-      error: error,
       message: 'Invalid/Missing credentials.',
-      errorMessage: error.message,
     });
   }
 
@@ -51,8 +49,8 @@ const login = async (req: Request, res: Response, { userModel }: { userModel: st
       message: 'Your account is disabled, contact your account adminstrator',
     });
 
-  //  authUser if your has correct password
-  authUser(req, res, {
+  // Await authUser so rejections are forwarded cleanly to catchErrors.
+  return await authUser(req, res, {
     user,
     databasePassword,
     password: value.password,

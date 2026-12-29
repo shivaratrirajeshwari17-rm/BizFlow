@@ -24,20 +24,19 @@ export default function Delete({ config }: any) {
   useEffect(() => {
     if (isSuccess) {
       modal.close();
+      dispatch(erp.resetAction({ actionType: 'delete' }));
       const options = { page: 1, items: 10 };
       dispatch(erp.list({ entity, options }));
     }
     if (current) {
-      let labels = deleteModalLabels.map((x: any) => valueByString(current, x)).join(' ');
-
+      const labels = deleteModalLabels.map((x: any) => valueByString(current, x)).filter(Boolean).join(' ');
       setDisplayItem(labels);
     }
   }, [isSuccess, current]);
 
   const handleOk = () => {
-    const id = current._id;
-    dispatch(erp.delete({ entity, id }));
-    modal.close();
+    if (!current?._id || isLoading) return;
+    dispatch(erp.delete({ entity, id: current._id }));
   };
   const handleCancel = () => {
     if (!isLoading) modal.close();

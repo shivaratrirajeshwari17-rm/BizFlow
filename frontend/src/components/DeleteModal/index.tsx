@@ -30,25 +30,22 @@ export default function DeleteModal({ config }: any) {
 
   useEffect(() => {
     if (isSuccess) {
-      console.log('🚀 ~ useEffect ~ DeleteModal isSuccess:', isSuccess);
       modal.close();
+      readBox.close();
+      panel.close();
+      navMenu.collapse();
+      dispatch(crud.resetAction({ actionType: 'delete' }));
       dispatch(crud.list({ entity }));
-      // dispatch(crud.resetAction({actionType:"delete"})); // check here maybe it wrong
     }
     if (current) {
-      let labels = deleteModalLabels.map((x: any) => valueByString(current, x)).join(' ');
-
+      const labels = deleteModalLabels.map((x: any) => valueByString(current, x)).filter(Boolean).join(' ');
       setDisplayItem(labels);
     }
   }, [isSuccess, current]);
 
   const handleOk = () => {
-    const id = current._id;
-    dispatch(crud.delete({ entity, id }));
-    readBox.close();
-    modal.close();
-    panel.close();
-    navMenu.collapse();
+    if (!current?._id || isLoading) return;
+    dispatch(crud.delete({ entity, id: current._id }));
   };
   const handleCancel = () => {
     if (!isLoading) modal.close();

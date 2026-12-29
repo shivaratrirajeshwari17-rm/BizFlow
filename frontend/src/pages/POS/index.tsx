@@ -387,14 +387,12 @@ const POS: React.FC = () => {
 
   const resumeOrder = async (order: PosOrder) => {
     if (!id) return;
-    // Only cancel parked (held/open) tickets. A kitchen ticket ('preparing')
-    // is loaded straight into the register so it can be settled by Charge.
-    if (order.status !== 'preparing') {
-      try {
-        await posApi.cancelOrder(id, order._id);
-      } catch {
-        // Non-fatal; continue to load the cart.
-      }
+    // Do NOT cancel the held/open order before charging — keep it intact so it
+    // is never lost if the cashier clears the cart or refreshes, and let
+    // processSale settle it atomically by activeOrderId.
+    if (order.status === 'completed' || order.status === 'cancelled') {
+      handleEditPreviousOrder(order);
+      return;
     }
     setActiveOrderId(order._id);
 
@@ -424,6 +422,8 @@ const POS: React.FC = () => {
     setCustomerName(order.customer?.name || '');
     setCustomerPhone(order.customer?.phone || '');
     setNotes(order.notes || '');
+    setTip(order.tip || 0);
+    setDiscount(order.discount || 0);
     setPreviousOpen(false);
     setMobileStep(1);
     fetchData();
@@ -459,9 +459,10 @@ const POS: React.FC = () => {
 
   const handleEditPreviousOrder = async (order: PosOrder) => {
     if (!id) return;
-    // Load the previous order back into the register so it can be edited
-    // and re-sent as a new sale. The original completed order is left intact.
-    setActiveOrderId(order._id);
+    // Load the previous order back into the register as a fresh editable cart.
+    // Never reuse a completed/cancelled order's ID as activeOrderId (which
+    // would lock the cart and trigger a 409 on Charge).
+    setActiveOrderId(undefined);
 
     const items: CartItem[] = (order.items || []).map((item, index) => {
       const productId = typeof item.product === 'string' ? item.product : item.product?._id || `tmp-${index}`;

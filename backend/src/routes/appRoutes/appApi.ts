@@ -31,9 +31,18 @@ const routerApp = (
   }
 };
 
+const INTERNAL_POS_ENTITIES = new Set(['postable', 'posshift', 'posorder', 'posloyalty']);
+
 routesList.forEach(({ entity, controllerName }: { entity: string; controllerName: string }) => {
-  const controller = appControllers[controllerName];
-  routerApp(entity, controller);
+  // Internal POS sub-models are managed exclusively through /pos/:id/* routes
+  // so pricing, stock, shift, table, and loyalty invariants cannot be bypassed.
+  if (INTERNAL_POS_ENTITIES.has(entity)) return;
+
+  // Map 'pos' to the custom posController (single-POS guard) instead of generic pOSController.
+  const controller = entity === 'pos' ? appControllers.posController : appControllers[controllerName];
+  if (controller) {
+    routerApp(entity, controller);
+  }
 });
 
 // Custom routes for POS

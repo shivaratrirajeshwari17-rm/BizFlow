@@ -28,7 +28,9 @@ const settingsReducer = (state: any = INITIAL_STATE, action: any): Record<string
       return {
         ...state,
         isLoading: false,
-        isSuccess: false,
+        // Keep isSuccess true if settings were already loaded so a single failed update
+        // does not unmount the entire app into an infinite loader.
+        isSuccess: state.isSuccess,
       };
 
     case actionTypes.UPDATE_CURRENCY:

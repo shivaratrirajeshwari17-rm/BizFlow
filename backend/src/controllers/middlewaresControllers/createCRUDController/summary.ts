@@ -1,19 +1,17 @@
 import type { Request, Response } from 'express';
 
 const summary = async (Model: any, req: Request, res: Response) => {
-  //  Query the database for a list of all results
-  const countPromise = Model.countDocuments({
-    removed: false,
-  });
+  const filter = typeof req.query.filter === 'string' ? req.query.filter : '';
+  const equal = req.query.equal;
+  const filterQuery: Record<string, unknown> = { removed: false };
+  if (filter && equal !== undefined && typeof equal !== 'object' && filter !== 'removed' && filter !== 'isPrivate') {
+    filterQuery[filter] = equal;
+  }
 
-  const resultsPromise = await Model.countDocuments({
-    removed: false,
-  })
-    .where(req.query.filter)
-    .equals(req.query.equal)
-    .exec();
-  // Resolving both promises
-  const [countFilter, countAllDocs] = await Promise.all([resultsPromise, countPromise]);
+  const [countFilter, countAllDocs] = await Promise.all([
+    Model.countDocuments(filterQuery).exec(),
+    Model.countDocuments({ removed: false }).exec(),
+  ]);
 
   if (countAllDocs > 0) {
     return res.status(200).json({

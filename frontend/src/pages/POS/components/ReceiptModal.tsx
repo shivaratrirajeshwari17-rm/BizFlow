@@ -25,12 +25,21 @@ interface ReceiptModalProps {
   onNewOrder: () => void;
 }
 
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function buildReceiptHtml(result: SaleResult, currency: string, posName: string, footer?: string): string {
   const order = result.order;
   const lines = (order?.items || [])
     .map(
       (item) =>
-        `<tr><td>${item.quantity}× ${item.itemName}</td><td style="text-align:right">${formatMoney(item.total, currency)}</td></tr>`
+        `<tr><td>${escapeHtml(item.quantity)}× ${escapeHtml(item.itemName)}</td><td style="text-align:right">${escapeHtml(formatMoney(item.total, currency))}</td></tr>`
     )
     .join('');
   return `<!doctype html><html><head><meta charset="utf-8"><title>Receipt</title>
@@ -44,17 +53,17 @@ function buildReceiptHtml(result: SaleResult, currency: string, posName: string,
     .tot{border-top:1px dashed #999;margin-top:6px;padding-top:6px;font-weight:bold;}
     .foot{text-align:center;margin-top:10px;color:#777;}
   </style></head><body>
-  <h1>${posName}</h1>
-  <p class="muted">${order?.orderNumber ? `Order #${order.orderNumber}` : ''} ${orderTypeLabel(order?.orderType || '')}</p>
+  <h1>${escapeHtml(posName)}</h1>
+  <p class="muted">${order?.orderNumber ? `Order #${escapeHtml(order.orderNumber)}` : ''} ${escapeHtml(orderTypeLabel(order?.orderType || ''))}</p>
   <table>${lines}</table>
   <table class="tot">
-    <tr><td>Subtotal</td><td style="text-align:right">${formatMoney(order?.subTotal || 0, currency)}</td></tr>
-    <tr><td>Tax</td><td style="text-align:right">${formatMoney(order?.taxTotal || 0, currency)}</td></tr>
-    ${order?.discount ? `<tr><td>Discount</td><td style="text-align:right">-${formatMoney(order.discount, currency)}</td></tr>` : ''}
-    ${order?.tip ? `<tr><td>Tip</td><td style="text-align:right">${formatMoney(order.tip, currency)}</td></tr>` : ''}
-    <tr><td>Total</td><td style="text-align:right">${formatMoney(order?.total || 0, currency)}</td></tr>
+    <tr><td>Subtotal</td><td style="text-align:right">${escapeHtml(formatMoney(order?.subTotal || 0, currency))}</td></tr>
+    <tr><td>Tax</td><td style="text-align:right">${escapeHtml(formatMoney(order?.taxTotal || 0, currency))}</td></tr>
+    ${order?.discount ? `<tr><td>Discount</td><td style="text-align:right">-${escapeHtml(formatMoney(order.discount, currency))}</td></tr>` : ''}
+    ${order?.tip ? `<tr><td>Tip</td><td style="text-align:right">${escapeHtml(formatMoney(order.tip, currency))}</td></tr>` : ''}
+    <tr><td>Total</td><td style="text-align:right">${escapeHtml(formatMoney(order?.total || 0, currency))}</td></tr>
   </table>
-  ${footer ? `<p class="foot">${footer}</p>` : ''}
+  ${footer ? `<p class="foot">${escapeHtml(footer)}</p>` : ''}
   </body></html>`;
 }
 

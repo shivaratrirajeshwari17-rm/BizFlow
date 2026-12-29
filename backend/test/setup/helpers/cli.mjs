@@ -2,7 +2,10 @@ import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { backendDir } from '../../load-source.mjs';
 
-const tsxBin = resolve(backendDir, 'node_modules/.bin/tsx');
+const tsxBin = resolve(
+  backendDir,
+  process.platform === 'win32' ? 'node_modules/.bin/tsx.cmd' : 'node_modules/.bin/tsx'
+);
 
 // Environment that never inherits a real DATABASE/credentials from the developer's shell
 // or from backend/.env(.local): dotenv does not overwrite variables that are already set,
@@ -22,6 +25,7 @@ const runScript = (script, env = {}) =>
     const child = spawn(tsxBin, [resolve(backendDir, 'src/setup', script)], {
       cwd: backendDir,
       env: cleanEnv(env),
+      shell: process.platform === 'win32',
     });
     let stdout = '';
     let stderr = '';

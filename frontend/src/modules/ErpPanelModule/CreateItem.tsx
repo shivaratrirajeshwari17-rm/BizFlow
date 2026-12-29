@@ -24,14 +24,14 @@ import {
 
 import { useNavigate } from 'react-router-dom';
 
-function SaveForm({ form }: any) {
+function SaveForm({ form, isLoading }: any) {
   const translate = useLanguage();
   const handelClick = () => {
-    form.submit();
+    if (!isLoading) form.submit();
   };
 
   return (
-    <Button onClick={handelClick} type="primary" icon={<PlusOutlined />}>
+    <Button onClick={handelClick} type="primary" icon={<PlusOutlined />} loading={isLoading} disabled={isLoading}>
       {translate('Save')}
     </Button>
   );
@@ -115,13 +115,13 @@ export default function CreateItem({ config, CreateForm }: any) {
         // subTitle="This is create page"
         extra={[
           <Button
-            key={`${uniqueId()}`}
+            key="cancel"
             onClick={() => navigate(`/${entity.toLowerCase()}`)}
             icon={<CloseCircleOutlined />}
           >
             {translate('Cancel')}
           </Button>,
-          <SaveForm form={form} key={`${uniqueId()}`} />,
+          <SaveForm form={form} isLoading={isLoading} key="save" />,
         ]}
         style={{
           padding: '20px 0px',

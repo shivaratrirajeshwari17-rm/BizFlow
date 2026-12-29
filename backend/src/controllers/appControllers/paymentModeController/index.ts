@@ -8,25 +8,47 @@ delete methods['delete'];
 import type { Request, Response } from 'express';
 
 methods.create = async (req: Request, res: Response) => {
-  const { isDefault } = req.body;
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const description = typeof req.body.description === 'string' ? req.body.description.trim() : '';
+  const enabled = req.body.enabled !== undefined ? Boolean(req.body.enabled) : true;
+  const requestedDefault = Boolean(req.body.isDefault);
 
-  if (isDefault) {
-    await Model.updateMany({}, { isDefault: false });
+  if (!name) {
+    return res.status(400).json({
+      success: false,
+      result: null,
+      message: 'Payment mode name is required',
+    });
+  }
+  if (!description) {
+    return res.status(400).json({
+      success: false,
+      result: null,
+      message: 'Payment mode description is required',
+    });
   }
 
-  const countDefault = await Model.countDocuments({
+  const existingDefaultCount = await Model.countDocuments({
+    removed: false,
+    enabled: true,
     isDefault: true,
   });
 
-  const result = await new Model({
-    ...req.body,
+  const shouldBeDefault = enabled && (requestedDefault || existingDefaultCount < 1);
+  if (shouldBeDefault) {
+    await Model.updateMany({ removed: false }, { $set: { isDefault: false } });
+  }
 
-    isDefault: countDefault < 1 ? true : false,
+  const result = await new Model({
+    name,
+    description,
+    enabled,
+    isDefault: shouldBeDefault,
   }).save();
 
   return res.status(200).json({
     success: true,
-    result: result,
+    result,
     message: 'payment mode created successfully',
   });
 };
@@ -41,10 +63,15 @@ methods.delete = async (req: Request, res: Response) => {
 
 methods.update = async (req: Request, res: Response) => {
   const { id } = req.params;
-  const paymentMode = await Model.findOne({
-    _id: req.params.id,
-    removed: false,
-  }).exec();
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return res.status(400).json({
+      success: false,
+      result: null,
+      message: 'Invalid payment mode ID',
+    });
+  }
+
+  const paymentMode = await Model.findOne({ _id: id, removed: false }).exec();
   if (!paymentMode) {
     return res.status(404).json({
       success: false,
@@ -52,33 +79,78 @@ methods.update = async (req: Request, res: Response) => {
       message: 'Payment mode not found',
     });
   }
-  const { isDefault = paymentMode.isDefault, enabled = paymentMode.enabled } = req.body;
 
-  // if isDefault:false , we update first - isDefault:true
-  // if enabled:false and isDefault:true , we update first - isDefault:true
-  if (!isDefault || (!enabled && isDefault)) {
-    await Model.findOneAndUpdate({ _id: { $ne: id }, enabled: true }, { isDefault: true });
+  const updates: Record<string, unknown> = {};
+  if (req.body.name !== undefined) {
+    const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+    if (!name) {
+      return res.status(400).json({
+        success: false,
+        result: null,
+        message: 'Payment mode name is required',
+      });
+    }
+    updates.name = name;
+  }
+  if (req.body.description !== undefined) {
+    updates.description = typeof req.body.description === 'string' ? req.body.description.trim() : '';
   }
 
-  // if isDefault:true and enabled:true, we update other paymentMode and make is isDefault:false
-  if (isDefault && enabled) {
-    await Model.updateMany({ _id: { $ne: id } }, { isDefault: false });
-  }
+  const nextEnabled =
+    req.body.enabled !== undefined ? Boolean(req.body.enabled) : Boolean(paymentMode.enabled);
+  let nextDefault =
+    req.body.isDefault !== undefined ? Boolean(req.body.isDefault) : Boolean(paymentMode.isDefault);
 
-  const paymentModeCount = await Model.countDocuments({ removed: false });
-
-  // if enabled:false and it's only one exist, we can't disable
-  if ((!enabled || !isDefault) && paymentModeCount <= 1) {
-    return res.status(422).json({
-      success: false,
-      result: null,
-      message: 'You cannot disable the paymentMode because it is the only existing one',
+  // Prevent disabling the last enabled payment mode.
+  if (!nextEnabled && paymentMode.enabled) {
+    const otherEnabledCount = await Model.countDocuments({
+      _id: { $ne: id },
+      removed: false,
+      enabled: true,
     });
+    if (otherEnabledCount < 1) {
+      return res.status(422).json({
+        success: false,
+        result: null,
+        message: 'You cannot disable the paymentMode because it is the only enabled one',
+      });
+    }
   }
 
-  const result = await Model.findOneAndUpdate({ _id: id }, req.body, {
-    new: true,
-  });
+  // Disabled payment mode can never be the default.
+  if (!nextEnabled) {
+    nextDefault = false;
+  }
+
+  // Turning off default on the current default (or disabling it): promote another enabled mode.
+  if (paymentMode.isDefault && !nextDefault) {
+    const promoted = await Model.findOneAndUpdate(
+      { _id: { $ne: id }, removed: false, enabled: true },
+      { $set: { isDefault: true } },
+      { new: true }
+    ).exec();
+    if (!promoted) {
+      return res.status(422).json({
+        success: false,
+        result: null,
+        message: 'You cannot unset default on the only enabled payment mode',
+      });
+    }
+  }
+
+  // Setting this payment mode as default: clear default flag on all others.
+  if (nextDefault && nextEnabled) {
+    await Model.updateMany({ _id: { $ne: id }, removed: false }, { $set: { isDefault: false } });
+  }
+
+  updates.enabled = nextEnabled;
+  updates.isDefault = nextDefault;
+
+  const result = await Model.findOneAndUpdate(
+    { _id: id, removed: false },
+    { $set: updates },
+    { new: true, runValidators: true }
+  ).exec();
 
   return res.status(200).json({
     success: true,

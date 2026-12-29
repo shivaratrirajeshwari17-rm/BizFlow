@@ -117,7 +117,7 @@ export default function SearchItem({ config }: any) {
   const [state, setState]: any = useState([0]);
 
   const onRerender = () => {
-    setState([state + 1]);
+    setState((prev: number[]) => [(prev[0] || 0) + 1]);
   };
 
   return state.map((comp: any) => (

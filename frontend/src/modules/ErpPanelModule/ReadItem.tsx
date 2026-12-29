@@ -110,9 +110,11 @@ export default function ReadItem({ config, selectedItem }: any) {
       if (items) {
         setItemsList(items);
         setCurrentErp(currentResult);
-      } else if (invoice.items) {
+      } else if (invoice?.items) {
         setItemsList(invoice.items);
-        setCurrentErp({ ...invoice.items, ...others, ...invoice });
+        setCurrentErp({ ...others, ...(typeof invoice === 'object' ? invoice : {}) });
+      } else {
+        setCurrentErp(currentResult);
       }
     }
     return () => {

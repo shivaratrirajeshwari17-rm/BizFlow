@@ -15,23 +15,28 @@ const PasswordModal = () => {
 
   const [passForm] = Form.useForm();
 
-  const { onFetch }: any = useOnFetch();
+  const { onFetch, isLoading }: any = useOnFetch();
 
-  const handelSubmit = (fieldsValue: any) => {
+  const handelSubmit = async (fieldsValue: any) => {
     const entity = 'admin/profile/password/';
-    const updateFn = async () => {
-      return await request.patch({ entity, jsonData: fieldsValue });
-    };
-    const callback = updateFn();
-    onFetch(callback);
-    passForm.resetFields();
-    modal.close();
+    let response: any = null;
+    await onFetch(async () => {
+      response = await request.patch({ entity, jsonData: fieldsValue });
+      return response;
+    });
+    if (response?.success) {
+      passForm.resetFields();
+      modal.close();
+    }
   };
   return (
     <Modal
       title={modalTitle}
       open={passwordModal.isOpen}
-      onCancel={modal.close}
+      onCancel={() => {
+        if (!isLoading) modal.close();
+      }}
+      confirmLoading={isLoading}
       okText="Update"
       onOk={() => {
         passForm.submit();

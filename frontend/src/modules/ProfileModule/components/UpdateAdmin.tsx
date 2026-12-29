@@ -33,11 +33,18 @@ const UpdateAdmin = ({ config }: any) => {
   };
 
   const onSubmit = (fieldsValue: any) => {
-    if (fieldsValue.file) {
-      fieldsValue.file = fieldsValue.file[0].originFileObj;
+    const payload: Record<string, any> = { ...fieldsValue };
+    if (payload.file !== undefined) {
+      const uploaded = Array.isArray(payload.file)
+        ? payload.file[0]?.originFileObj
+        : payload.file;
+      delete payload.file;
+      // Backend /admin/profile/update expects multipart field name 'photo'
+      if (uploaded) payload.photo = uploaded;
     }
 
-    dispatch(updateProfile({ entity: 'admin/profile', jsonData: fieldsValue }));
+    dispatch(updateProfile({ entity: 'admin/profile', jsonData: payload }));
+    updatePanel.close();
   };
 
   return (
@@ -56,10 +63,7 @@ const UpdateAdmin = ({ config }: any) => {
           </Button>,
           <Button
             key={`${uniqueId()}`}
-            onClick={() => {
-              handleSubmit();
-              updatePanel.close();
-            }}
+            onClick={handleSubmit}
             type="primary"
             icon={<SaveOutlined />}
             htmlType="submit"

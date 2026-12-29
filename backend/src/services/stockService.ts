@@ -11,7 +11,7 @@ interface StockOptions {
   referenceModel?: string;
   notes?: string;
   createdBy?: string;
-  session: any;
+  session?: any;
   unitCost?: number;
 }
 
@@ -50,8 +50,8 @@ const stockService = {
     createdBy,
     session = null,
   }: StockOptions) {
-    if (!quantity || quantity <= 0) {
-      const err: StockError = new Error('Quantity must be greater than zero');
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      const err: StockError = new Error('Quantity must be a finite number greater than zero');
       err.code = 'INVALID_QUANTITY';
       throw err;
     }
@@ -114,12 +114,20 @@ const stockService = {
       throw err;
     }
 
-    // Backorder allowed: allow stock to go negative.
+    // Backorder allowed: atomically verify product still tracks stock and allows backorders.
     const updatedBackorder = await ProductModel.findOneAndUpdate(
-      { _id: productId, removed: false },
+      { _id: productId, removed: false, trackStock: true, allowBackorder: true },
       { $inc: { stockQuantity: -quantity }, updated: new Date() },
       { new: true, session },
     ).exec();
+    if (!updatedBackorder) {
+      const err: StockError = new Error(
+        `Insufficient stock for "${product.name}". Available: ${available}, Requested: ${quantity}`
+      );
+      err.code = 'INSUFFICIENT_STOCK';
+      err.available = available;
+      throw err;
+    }
     await new InventoryStockModel({
       product: productId,
       type: 'out',
@@ -146,8 +154,8 @@ const stockService = {
     createdBy,
     session = null,
   }: StockOptions) {
-    if (!quantity || quantity <= 0) {
-      const err: StockError = new Error('Quantity must be greater than zero');
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      const err: StockError = new Error('Quantity must be a finite number greater than zero');
       err.code = 'INVALID_QUANTITY';
       throw err;
     }
@@ -164,8 +172,8 @@ const stockService = {
       return { product, reserved: false };
     }
 
-    await ProductModel.findOneAndUpdate(
-      { _id: productId, removed: false },
+    const updated = await ProductModel.findOneAndUpdate(
+      { _id: productId, removed: false, trackStock: true },
       { $inc: { stockQuantity: quantity }, updated: new Date() },
       { new: true, session },
     ).exec();
@@ -182,7 +190,7 @@ const stockService = {
       updated: new Date(),
     }).save({ session });
 
-    return { product, reserved: false };
+    return { product: updated || product, reserved: false };
   },
 
   // ------------------------------------------------------------------
@@ -198,15 +206,36 @@ const stockService = {
     createdBy,
     session = null,
   }: StockOptions) {
-    if (!quantity || quantity <= 0) {
-      const err: StockError = new Error('Quantity must be greater than zero');
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      const err: StockError = new Error('Quantity must be a finite number greater than zero');
       err.code = 'INVALID_QUANTITY';
       throw err;
     }
 
+    // Atomic check-and-reserve: only increment reservedQuantity if available stock covers it.
+    const reserved = await ProductModel.findOneAndUpdate(
+      {
+        _id: productId,
+        removed: false,
+        trackStock: true,
+        $expr: {
+          $gte: [
+            { $subtract: ['$stockQuantity', { $ifNull: ['$reservedQuantity', 0] }] },
+            quantity,
+          ],
+        },
+      },
+      { $inc: { reservedQuantity: quantity }, updated: new Date() },
+      { new: true, session },
+    ).exec();
+
+    if (reserved) {
+      return { product: reserved, reserved: true };
+    }
+
     const product = await ProductModel.findOne({ _id: productId, removed: false })
       .session(session)
-    .exec();
+      .exec();
     if (!product) {
       const err: StockError = new Error('Product not found');
       err.code = 'PRODUCT_NOT_FOUND';
@@ -218,7 +247,7 @@ const stockService = {
 
     const available =
       (product.stockQuantity || 0) - (product.reservedQuantity || 0);
-    if (available < quantity && !product.allowBackorder) {
+    if (!product.allowBackorder) {
       const err: StockError = new Error(
         `Insufficient available stock for "${product.name}". Available: ${available}, Requested: ${quantity}`
       );
@@ -227,13 +256,21 @@ const stockService = {
       throw err;
     }
 
-    await ProductModel.findOneAndUpdate(
-      { _id: productId, removed: false },
+    const reservedBackorder = await ProductModel.findOneAndUpdate(
+      { _id: productId, removed: false, trackStock: true, allowBackorder: true },
       { $inc: { reservedQuantity: quantity }, updated: new Date() },
       { new: true, session },
     ).exec();
+    if (!reservedBackorder) {
+      const err: StockError = new Error(
+        `Insufficient available stock for "${product.name}". Available: ${available}, Requested: ${quantity}`
+      );
+      err.code = 'INSUFFICIENT_STOCK';
+      err.available = available;
+      throw err;
+    }
 
-    return { product, reserved: true };
+    return { product: reservedBackorder, reserved: true };
   },
 
   // ------------------------------------------------------------------
@@ -248,8 +285,8 @@ const stockService = {
     createdBy,
     session = null,
   }: StockOptions) {
-    if (!quantity || quantity <= 0) {
-      const err: StockError = new Error('Quantity must be greater than zero');
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      const err: StockError = new Error('Quantity must be a finite number greater than zero');
       err.code = 'INVALID_QUANTITY';
       throw err;
     }
@@ -266,12 +303,14 @@ const stockService = {
       return { product, reserved: false };
     }
 
-    await ProductModel.findOneAndUpdate(
+    const updated = await ProductModel.findOneAndUpdate(
       { _id: productId, removed: false },
       [
         {
           $set: {
-            reservedQuantity: { $max: [0, { $subtract: ['$reservedQuantity', quantity] }] },
+            reservedQuantity: {
+              $max: [0, { $subtract: [{ $ifNull: ['$reservedQuantity', 0] }, quantity] }],
+            },
             updated: new Date(),
           },
         },
@@ -279,14 +318,14 @@ const stockService = {
       { new: true, session },
     ).exec();
 
-    return { product, reserved: true };
+    return { product: updated || product, reserved: true };
   },
 
   // ------------------------------------------------------------------
   // Manual inventory adjustment that updates Product.stockQuantity.
-  //   'in'     -> stockQuantity += quantity
-  //   'out'    -> stockQuantity -= quantity (available-stock check)
-  //   'adjustment' -> stockQuantity += quantity (signed delta)
+  //   'in'         -> stockQuantity += quantity (positive)
+  //   'out'        -> stockQuantity -= quantity (atomic available-stock check)
+  //   'adjustment' -> stockQuantity += quantity (non-zero signed delta; logs abs quantity)
   // ------------------------------------------------------------------
   async adjustStock({
     productId,
@@ -299,60 +338,124 @@ const stockService = {
     session = null,
     unitCost,
   }: StockOptions) {
-    if (!quantity || quantity <= 0) {
-      const err: StockError = new Error('Quantity must be greater than zero');
-      err.code = 'INVALID_QUANTITY';
-      throw err;
-    }
     if (!type || !['in', 'out', 'adjustment'].includes(type)) {
-      const err: StockError = new Error("Invalid stock movement type");
+      const err: StockError = new Error('Invalid stock movement type');
       err.code = 'INVALID_TYPE';
       throw err;
     }
-
-    const product = await ProductModel.findOne({ _id: productId, removed: false })
-      .session(session)
-    .exec();
-    if (!product) {
-      const err: StockError = new Error('Product not found');
-      err.code = 'PRODUCT_NOT_FOUND';
+    if (!Number.isFinite(quantity) || quantity === 0 || (type !== 'adjustment' && quantity <= 0)) {
+      const err: StockError = new Error(
+        type === 'adjustment'
+          ? 'Adjustment quantity must be a finite non-zero number'
+          : 'Quantity must be a finite number greater than zero'
+      );
+      err.code = 'INVALID_QUANTITY';
       throw err;
     }
-    if (!product.trackStock) {
-      return { product };
+
+    let updatedProduct: any = null;
+
+    if (type === 'in') {
+      updatedProduct = await ProductModel.findOneAndUpdate(
+        { _id: productId, removed: false, trackStock: true },
+        { $inc: { stockQuantity: quantity }, updated: new Date() },
+        { new: true, session },
+      ).exec();
+    } else if (type === 'out') {
+      updatedProduct = await ProductModel.findOneAndUpdate(
+        {
+          _id: productId,
+          removed: false,
+          trackStock: true,
+          $expr: {
+            $gte: [
+              { $subtract: ['$stockQuantity', { $ifNull: ['$reservedQuantity', 0] }] },
+              quantity,
+            ],
+          },
+        },
+        { $inc: { stockQuantity: -quantity }, updated: new Date() },
+        { new: true, session },
+      ).exec();
+    } else {
+      if (quantity > 0) {
+        updatedProduct = await ProductModel.findOneAndUpdate(
+          { _id: productId, removed: false, trackStock: true },
+          { $inc: { stockQuantity: quantity }, updated: new Date() },
+          { new: true, session },
+        ).exec();
+      } else {
+        const reduction = Math.abs(quantity);
+        updatedProduct = await ProductModel.findOneAndUpdate(
+          {
+            _id: productId,
+            removed: false,
+            trackStock: true,
+            $expr: {
+              $gte: [
+                { $subtract: ['$stockQuantity', { $ifNull: ['$reservedQuantity', 0] }] },
+                reduction,
+              ],
+            },
+          },
+          { $inc: { stockQuantity: quantity }, updated: new Date() },
+          { new: true, session },
+        ).exec();
+      }
     }
 
-    let inc = 0;
-    if (type === 'in' || type === 'adjustment') {
-      inc = quantity;
-    } else if (type === 'out') {
-      const available =
-        (product.stockQuantity || 0) - (product.reservedQuantity || 0);
-      if (available < quantity && !product.allowBackorder) {
+    if (!updatedProduct) {
+      const product = await ProductModel.findOne({ _id: productId, removed: false })
+        .session(session)
+        .exec();
+      if (!product) {
+        const err: StockError = new Error('Product not found');
+        err.code = 'PRODUCT_NOT_FOUND';
+        throw err;
+      }
+      if (!product.trackStock) {
         const err: StockError = new Error(
-          `Insufficient available stock for "${product.name}". Available: ${available}, Requested: ${quantity}`
+          `Stock tracking is disabled for "${product.name}". Enable trackStock before recording movements.`
+        );
+        err.code = 'STOCK_NOT_TRACKED';
+        throw err;
+      }
+      const needed = type === 'out' ? quantity : Math.abs(quantity);
+      const available = (product.stockQuantity || 0) - (product.reservedQuantity || 0);
+      if (!product.allowBackorder) {
+        const err: StockError = new Error(
+          `Insufficient available stock for "${product.name}". Available: ${available}, Requested: ${needed}`
         );
         err.code = 'INSUFFICIENT_STOCK';
         err.available = available;
         throw err;
       }
-      inc = -quantity;
+      const delta = type === 'out' ? -quantity : quantity;
+      updatedProduct = await ProductModel.findOneAndUpdate(
+        { _id: productId, removed: false, trackStock: true, allowBackorder: true },
+        { $inc: { stockQuantity: delta }, updated: new Date() },
+        { new: true, session },
+      ).exec();
+      if (!updatedProduct) {
+        const err: StockError = new Error(
+          `Insufficient available stock for "${product.name}". Available: ${available}, Requested: ${needed}`
+        );
+        err.code = 'INSUFFICIENT_STOCK';
+        err.available = available;
+        throw err;
+      }
     }
 
-    await ProductModel.findOneAndUpdate(
-      { _id: productId, removed: false },
-      { $inc: { stockQuantity: inc }, updated: new Date() },
-      { new: true, session },
-    ).exec();
-
-    const costTotal = unitCost != null ? calculateRound(unitCost * quantity) : null;
+    const recordedQty = Math.abs(quantity);
+    const directionNote = type === 'adjustment' ? ` (${quantity > 0 ? '+' : '-'}${recordedQty})` : '';
+    const costTotal = unitCost != null ? calculateRound(unitCost * recordedQty) : null;
     await new InventoryStockModel({
       product: productId,
       type,
-      quantity,
+      quantity: recordedQty,
       reference,
       referenceModel,
-      notes: notes || `Manual stock ${type}`,
+      notes: notes || `Manual stock ${type}${directionNote}`,
       unitCost,
       costTotal,
       createdBy,
@@ -360,7 +463,7 @@ const stockService = {
       updated: new Date(),
     }).save({ session });
 
-    return { product, type, quantity };
+    return { product: updatedProduct, type, quantity };
   },
 
   // ------------------------------------------------------------------
@@ -377,40 +480,79 @@ const stockService = {
     createdBy,
     session = null,
   }: StockOptions) {
-    if (!quantity || quantity <= 0) {
-      const err: StockError = new Error('Quantity must be greater than zero');
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      const err: StockError = new Error('Quantity must be a finite number greater than zero');
       err.code = 'INVALID_QUANTITY';
       throw err;
     }
 
-    const product = await ProductModel.findOne({ _id: productId, removed: false })
-      .session(session)
-    .exec();
-    if (!product) {
-      const err: StockError = new Error('Product not found');
-      err.code = 'PRODUCT_NOT_FOUND';
-      throw err;
-    }
-    if (!product.trackStock) {
-      return { product, reserved: false };
-    }
-
-    if ((product.reservedQuantity || 0) < quantity) {
-      const err: StockError = new Error(
-        `Not enough reserved stock for "${product.name}". Reserved: ${product.reservedQuantity}, Requested: ${quantity}`
-      );
-      err.code = 'INSUFFICIENT_RESERVATION';
-      throw err;
-    }
-
-    await ProductModel.findOneAndUpdate(
-      { _id: productId, removed: false },
+    let updated = await ProductModel.findOneAndUpdate(
+      {
+        _id: productId,
+        removed: false,
+        trackStock: true,
+        reservedQuantity: { $gte: quantity },
+        stockQuantity: { $gte: quantity },
+      },
       {
         $inc: { reservedQuantity: -quantity, stockQuantity: -quantity },
         updated: new Date(),
       },
       { new: true, session },
     ).exec();
+
+    if (!updated) {
+      const product = await ProductModel.findOne({ _id: productId, removed: false })
+        .session(session)
+        .exec();
+      if (!product) {
+        const err: StockError = new Error('Product not found');
+        err.code = 'PRODUCT_NOT_FOUND';
+        throw err;
+      }
+      if (!product.trackStock) {
+        return { product, reserved: false };
+      }
+
+      if ((product.reservedQuantity || 0) < quantity) {
+        const err: StockError = new Error(
+          `Not enough reserved stock for "${product.name}". Reserved: ${product.reservedQuantity || 0}, Requested: ${quantity}`
+        );
+        err.code = 'INSUFFICIENT_RESERVATION';
+        throw err;
+      }
+
+      if (!product.allowBackorder) {
+        const err: StockError = new Error(
+          `Insufficient stock for "${product.name}". On hand: ${product.stockQuantity || 0}, Requested: ${quantity}`
+        );
+        err.code = 'INSUFFICIENT_STOCK';
+        err.available = (product.stockQuantity || 0) - (product.reservedQuantity || 0);
+        throw err;
+      }
+
+      updated = await ProductModel.findOneAndUpdate(
+        {
+          _id: productId,
+          removed: false,
+          trackStock: true,
+          allowBackorder: true,
+          reservedQuantity: { $gte: quantity },
+        },
+        {
+          $inc: { reservedQuantity: -quantity, stockQuantity: -quantity },
+          updated: new Date(),
+        },
+        { new: true, session },
+      ).exec();
+      if (!updated) {
+        const err: StockError = new Error(
+          `Not enough reserved stock for "${product.name}". Requested: ${quantity}`
+        );
+        err.code = 'INSUFFICIENT_RESERVATION';
+        throw err;
+      }
+    }
 
     await new InventoryStockModel({
       product: productId,
@@ -424,7 +566,7 @@ const stockService = {
       updated: new Date(),
     }).save({ session });
 
-    return { product, reserved: false };
+    return { product: updated, reserved: false };
   },
 
   // ------------------------------------------------------------------

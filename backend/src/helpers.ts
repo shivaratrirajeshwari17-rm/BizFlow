@@ -7,9 +7,8 @@ const fs = require('fs');
 
 const currency = require('currency.js');
 
-// moment.js is a handy library for displaying dates. We need this in our templates to display things like "Posted 5 minutes ago"
-// Ambient declaration only: preserves the original bare `moment(...)` references.
-declare const moment: (input: string | Date) => any;
+// moment.js is a handy library for displaying dates.
+const moment = require('moment');
 
 // inserting an SVG
 const icon = (name: string) => {

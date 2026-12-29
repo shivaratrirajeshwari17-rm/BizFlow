@@ -16,11 +16,16 @@ export default function DynamicForm({ fields, isUpdateForm = false }: any) {
   return (
     <div>
       {Object.keys(fields).map((key: any) => {
-        let field = fields[key];
+        const rawField = fields[key];
+        const shouldShow = isUpdateForm ? !rawField.disableForUpdate : !rawField.disableForForm;
 
-        if ((isUpdateForm && !field.disableForUpdate) || !field.disableForForm) {
-          field.name = key;
-          if (!field.label) field.label = key;
+        if (shouldShow) {
+          const field = {
+            ...rawField,
+            name: key,
+            label: rawField.label || key,
+            defaultValue: rawField.defaultValue ?? rawField.default,
+          };
           if (field.hasFeedback)
             return (
               <FormElement feedback={feedback} setFeedback={setFeedback} key={key} field={field} />
@@ -31,6 +36,7 @@ export default function DynamicForm({ fields, isUpdateForm = false }: any) {
             return <FormElement key={key} field={field} />;
           }
         }
+        return null;
       })}
     </div>
   );

@@ -106,33 +106,33 @@ export const resetPassword =
   };
 
 export const logout = () => async (dispatch: any) => {
-  dispatch({
-    type: actionTypes.LOGOUT_SUCCESS,
-  });
   const result = window.localStorage.getItem('auth');
-  const tmpAuth = JSON.parse(result ?? '{}');
+  const tmpAuth = result ? JSON.parse(result) : null;
   const settings = window.localStorage.getItem('settings');
-  const tmpSettings = JSON.parse(settings ?? '{}');
+  const tmpSettings = settings ? JSON.parse(settings) : null;
   window.localStorage.removeItem('auth');
   window.localStorage.removeItem('settings');
   window.localStorage.setItem('isLogout', JSON.stringify({ isLogout: true }));
+  dispatch({
+    type: actionTypes.LOGOUT_SUCCESS,
+  });
   const data = await authService.logout();
-  if (data.success === false) {
+  if (data && data.success === false && tmpAuth?.current) {
     const auth_state = {
-      current: tmpAuth,
+      current: tmpAuth.current,
       isLoggedIn: true,
       isLoading: false,
       isSuccess: true,
     };
     window.localStorage.setItem('auth', JSON.stringify(auth_state));
-    window.localStorage.setItem('settings', JSON.stringify(tmpSettings));
+    if (tmpSettings) {
+      window.localStorage.setItem('settings', JSON.stringify(tmpSettings));
+    }
     window.localStorage.removeItem('isLogout');
     dispatch({
       type: actionTypes.LOGOUT_FAILED,
-      payload: data.result,
+      payload: tmpAuth.current,
     });
-  } else {
-    // on lgout success
   }
 };
 

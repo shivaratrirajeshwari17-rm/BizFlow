@@ -4,8 +4,8 @@ const escapeRegExp = (value: string) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const paginatedList = async (Model: any, req: Request, res: Response) => {
-  const page = Number(req.query.page) || 1;
-  const limit = parseInt(String(req.query.items ?? '10'), 10) || 10;
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(String(req.query.items ?? '10'), 10) || 10));
   const skip = page * limit - limit;
 
   const sortBy = (req.query.sortBy as string) || 'enabled';
@@ -25,10 +25,11 @@ const paginatedList = async (Model: any, req: Request, res: Response) => {
     });
   }
 
-  // Build filter condition safely: reject MongoDB operators in values
+  // Build filter condition safely: reject MongoDB operators and protected fields.
+  const PROTECTED_FILTER_FIELDS = new Set(['removed', 'isPrivate', 'isCoreSetting', '__v']);
   let filterCondition = {};
   if (filter && equal !== undefined) {
-    if (typeof equal === 'object') {
+    if (typeof equal === 'object' || PROTECTED_FILTER_FIELDS.has(filter)) {
       return res.status(400).json({
         success: false,
         result: [],
