@@ -45,6 +45,13 @@ methods.update = async (req: Request, res: Response) => {
     _id: req.params.id,
     removed: false,
   }).exec();
+  if (!paymentMode) {
+    return res.status(404).json({
+      success: false,
+      result: null,
+      message: 'Payment mode not found',
+    });
+  }
   const { isDefault = paymentMode.isDefault, enabled = paymentMode.enabled } = req.body;
 
   // if isDefault:false , we update first - isDefault:true
@@ -58,7 +65,7 @@ methods.update = async (req: Request, res: Response) => {
     await Model.updateMany({ _id: { $ne: id } }, { isDefault: false });
   }
 
-  const paymentModeCount = await Model.countDocuments({});
+  const paymentModeCount = await Model.countDocuments({ removed: false });
 
   // if enabled:false and it's only one exist, we can't disable
   if ((!enabled || !isDefault) && paymentModeCount <= 1) {

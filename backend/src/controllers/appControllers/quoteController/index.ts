@@ -107,9 +107,19 @@ function modelController() {
     body['paymentStatus'] = paymentStatus;
     body['createdBy'] = (req as AuthenticatedRequest).admin?._id;
 
+    // Atomically reserve the next quote number BEFORE saving so concurrent
+    // requests can never collide on the same number.
+    const nextQuoteNumber = await increaseBySettingKey({ settingKey: 'last_quote_number' });
+    body['number'] = Number(nextQuoteNumber) || 1;
+    body['year'] = new Date().getFullYear();
+    body['date'] = body.date ? new Date(body.date) : new Date();
+    body['expiredDate'] = body.expiredDate
+      ? new Date(body.expiredDate)
+      : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+
     const result = await new Model(body).save();
     const fileId = 'quote-' + result._id + '.pdf';
-    await Model.findOneAndUpdate(
+    const updatedResult = await Model.findOneAndUpdate(
       { _id: result._id },
       { pdf: fileId },
       { new: true }
@@ -118,11 +128,9 @@ function modelController() {
     // Quotes are proposals: they do not deduct product stock.
     // Stock is moved when the quote is converted to a confirmed invoice.
 
-    increaseBySettingKey({ settingKey: 'last_quote_number' });
-
     return res.status(200).json({
       success: true,
-      result,
+      result: updatedResult || result,
       message: 'Quote created successfully',
     });
   };
@@ -149,7 +157,7 @@ function modelController() {
       });
     }
 
-    const { items = [], taxRate = 0, discount = 0 } = req.body;
+    const { items = [], taxRate = 0, discount = 0 } = value;
     if (items.length === 0) {
       return res.status(400).json({
         success: false,

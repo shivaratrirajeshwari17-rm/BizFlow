@@ -189,7 +189,11 @@ export default function DataTable({ config, extra = [] }: any) {
             placeholder={translate('search')}
             allowClear
           />,
-          <Button onClick={handelDataTableLoad} key={`${uniqueId()}`} icon={<RedoOutlined />}>
+          <Button
+            onClick={() => handelDataTableLoad({ current: 1, pageSize: 10 })}
+            key={`${uniqueId()}`}
+            icon={<RedoOutlined />}
+          >
             {translate('Refresh')}
           </Button>,
 

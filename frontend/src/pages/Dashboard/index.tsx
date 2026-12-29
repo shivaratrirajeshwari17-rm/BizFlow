@@ -61,9 +61,13 @@ interface ChartDataItem {
 const Dashboard = () => {
   const translate = useLanguage();
   const auth = useSelector((state: RootState) => state.auth);
-  const token = auth?.token;
+  const token = auth?.current?.token;
   const settings = useSelector((state: RootState) => state.settings);
-  const currency = settings?.money_format_settings?.default_currency_code || 'USD';
+  const rawCurrency = settings?.money_format_settings?.default_currency_code;
+  const currency =
+    typeof rawCurrency === 'string' && /^[A-Z]{3}$/i.test(rawCurrency) && rawCurrency.toUpperCase() !== 'NA'
+      ? rawCurrency.toUpperCase()
+      : 'USD';
 
   const [data, setData] = useState<DashboardData | null>(null);
   const [revenueChart, setRevenueChart] = useState<{ labels: string[]; data: number[] }>({ labels: [], data: [] });
@@ -76,7 +80,12 @@ const Dashboard = () => {
   const [activeTab, setActiveTab] = useState('overview');
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(amount);
+    const safeAmount = Number.isFinite(Number(amount)) ? Number(amount) : 0;
+    try {
+      return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(safeAmount);
+    } catch {
+      return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(safeAmount);
+    }
   };
 
   const formatNumber = (num: number) => {
@@ -468,7 +477,7 @@ const Dashboard = () => {
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 12, textAlign: 'right' }}>
                             <span style={{ fontWeight: 600, color: '#52c41a' }}>{formatCurrency(payment.amount)}</span>
-                            <Tag color="blue">{payment.paymentMethod}</Tag>
+                            <Tag color="blue">{payment.paymentMode?.name || payment.paymentMethod || '-'}</Tag>
                           </div>
                         </div>
                       ))}

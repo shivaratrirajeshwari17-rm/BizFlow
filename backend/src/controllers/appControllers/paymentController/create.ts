@@ -10,12 +10,20 @@ import type { Request, Response } from 'express';
 import type { AuthenticatedRequest } from '@/types/common';
 
 const create = async (req: Request, res: Response) => {
-  // Creating a new document in the collection
-  if (req.body.amount === 0) {
-    return res.status(202).json({
+  const amountValue = Number(req.body.amount);
+  if (!Number.isFinite(amountValue) || amountValue <= 0) {
+    return res.status(400).json({
       success: false,
       result: null,
-      message: `The Minimum Amount couldn't be 0`,
+      message: 'Payment amount must be a positive number greater than 0',
+    });
+  }
+
+  if (!req.body.invoice) {
+    return res.status(400).json({
+      success: false,
+      result: null,
+      message: 'Invoice ID is required',
     });
   }
 
@@ -24,22 +32,32 @@ const create = async (req: Request, res: Response) => {
     removed: false,
   });
 
-  const {
-    total: previousTotal,
-    discount: previousDiscount,
-    credit: previousCredit,
-  } = currentInvoice;
+  if (!currentInvoice) {
+    return res.status(404).json({
+      success: false,
+      result: null,
+      message: 'Invoice not found',
+    });
+  }
+
+  const previousTotal = Number(currentInvoice.total || 0);
+  const previousDiscount = Number(currentInvoice.discount || 0);
+  const previousCredit = Number(currentInvoice.credit || 0);
 
   const maxAmount = calculate.sub(calculate.sub(previousTotal, previousDiscount), previousCredit);
 
-  if (req.body.amount > maxAmount) {
-    return res.status(202).json({
+  if (amountValue > maxAmount) {
+    return res.status(400).json({
       success: false,
       result: null,
       message: `The Max Amount you can add is ${maxAmount}`,
     });
   }
+  req.body['amount'] = amountValue;
   req.body['createdBy'] = (req as AuthenticatedRequest).admin?._id;
+  if (!req.body.client && currentInvoice.client) {
+    req.body['client'] = currentInvoice.client._id || currentInvoice.client;
+  }
 
   const result = await Model.create(req.body);
 
@@ -54,19 +72,19 @@ const create = async (req: Request, res: Response) => {
       new: true,
     }
   ).exec();
-  // Returning successfull response
 
   const { _id: paymentId, amount } = result;
-  const { id: invoiceId, total, discount, credit } = currentInvoice;
+  const totalDue = calculate.sub(previousTotal, previousDiscount);
+  const newCredit = calculate.add(previousCredit, amount);
 
   let paymentStatus =
-    calculate.sub(total, discount) === calculate.add(credit, amount)
+    totalDue === newCredit
       ? 'paid'
-      : calculate.add(credit, amount) > 0
+      : newCredit > 0
       ? 'partially'
       : 'unpaid';
 
-  const invoiceUpdate = await Invoice.findOneAndUpdate(
+  await Invoice.findOneAndUpdate(
     { _id: req.body.invoice },
     {
       $push: { payment: paymentId.toString() },
@@ -74,7 +92,7 @@ const create = async (req: Request, res: Response) => {
       $set: { paymentStatus: paymentStatus },
     },
     {
-      new: true, // return the new result instead of the old one
+      new: true,
       runValidators: true,
     }
   ).exec();

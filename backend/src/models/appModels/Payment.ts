@@ -26,6 +26,11 @@ const paymentSchema = new mongoose.Schema({
     required: true,
     autopopulate: true,
   },
+  paymentMode: {
+    type: mongoose.Schema.ObjectId,
+    ref: 'PaymentMode',
+    autopopulate: true,
+  },
   date: {
     type: Date,
     default: Date.now,
@@ -47,6 +52,9 @@ const paymentSchema = new mongoose.Schema({
   description: {
     type: String,
   },
+  pdf: {
+    type: String,
+  },
   updated: {
     type: Date,
     default: Date.now,
@@ -65,11 +73,13 @@ export interface IPayment {
   number: number;
   client: string | { _id: string; name?: string };
   invoice: string | { _id: string; number?: number };
+  paymentMode?: string | { _id: string; name?: string };
   date: Date;
   amount: number;
   currency?: string;
   ref?: string;
   description?: string;
+  pdf?: string;
   created?: Date;
   updated?: Date;
 }

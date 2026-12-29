@@ -47,6 +47,7 @@ function FormElement({ field, feedback, setFeedback }: any) {
     <Form.Item
       label={translate(field.label)}
       name={field.name}
+      initialValue={field.defaultValue}
       rules={[
         {
           required: field.required || false,
@@ -56,14 +57,13 @@ function FormElement({ field, feedback, setFeedback }: any) {
     >
       <Select
         showSearch={field.showSearch}
-        defaultValue={field.defaultValue}
         style={{
           width: '100%',
         }}
       >
         {field.options?.map((option: any) => {
           return (
-            <Select.Option key={`${uniqueId()}`} value={option.value}>
+            <Select.Option key={String(option.value)} value={option.value}>
               {option.label}
             </Select.Option>
           );
@@ -76,6 +76,7 @@ function FormElement({ field, feedback, setFeedback }: any) {
     <Form.Item
       label={translate(field.label)}
       name={field.name}
+      initialValue={field.defaultValue}
       rules={[
         {
           required: field.required || false,
@@ -84,14 +85,13 @@ function FormElement({ field, feedback, setFeedback }: any) {
       ]}
     >
       <Select
-        defaultValue={field.defaultValue}
         style={{
           width: '100%',
         }}
       >
         {field.options?.map((option: any) => {
           return (
-            <Select.Option key={`${uniqueId()}`} value={option.value}>
+            <Select.Option key={String(option.value)} value={option.value}>
               <Tag bordered={false} color={option.color}>
                 {translate(option.label)}
               </Tag>
@@ -229,7 +229,6 @@ function FormElement({ field, feedback, setFeedback }: any) {
     >
       <Select
         showSearch
-        defaultValue={field.defaultValue}
         optionFilterProp="children"
         filterOption={(input: any, option: any) =>
           (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
@@ -307,7 +306,6 @@ function FormElement({ field, feedback, setFeedback }: any) {
       <Switch
         checkedChildren={<CheckOutlined />}
         unCheckedChildren={<CloseOutlined />}
-        defaultValue={true}
       />
     ),
     date: (

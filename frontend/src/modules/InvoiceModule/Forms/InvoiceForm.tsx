@@ -1,92 +1,103 @@
 import { useState, useEffect, useRef } from 'react';
 import dayjs from 'dayjs';
-import { Form, Input, InputNumber, Button, Select, Divider, Row, Col } from 'antd';
-
+import { Form, Input, InputNumber, Button, Select, Divider, Row, Col, DatePicker } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 
-import { DatePicker } from 'antd';
-
 import AutoCompleteAsync from '@/components/AutoCompleteAsync';
-
 import ItemRow from '@/modules/ErpPanelModule/ItemRow';
-
 import MoneyInputFormItem from '@/components/MoneyInputFormItem';
+import SelectAsync from '@/components/SelectAsync';
 import { selectFinanceSettings } from '@/redux/settings/selectors';
 import { useDate } from '@/settings';
 import useLanguage from '@/locale/useLanguage';
-
 import calculate from '@/utils/calculate';
 import { useSelector } from 'react-redux';
-import SelectAsync from '@/components/SelectAsync';
 
-export default function InvoiceForm({ subTotal = 0, current = null, form }: any) {
+export default function InvoiceForm({ subTotal = 0, current = null, form, onItemsChange }: any) {
   const { last_invoice_number }: any = useSelector(selectFinanceSettings);
 
-  if (last_invoice_number === undefined) {
+  if (last_invoice_number === undefined && !current) {
     return <></>;
   }
 
-  return <LoadInvoiceForm subTotal={subTotal} current={current} form={form} />;
+  return (
+    <LoadInvoiceForm
+      subTotal={subTotal}
+      current={current}
+      form={form}
+      onItemsChange={onItemsChange}
+    />
+  );
 }
 
-function LoadInvoiceForm({ subTotal = 0, current = null, form }: any) {
+function LoadInvoiceForm({ subTotal = 0, current = null, form, onItemsChange }: any) {
   const translate = useLanguage();
   const { dateFormat } = useDate();
-  const { last_invoice_number }: any = useSelector(selectFinanceSettings);
+  const { last_invoice_number = 0 }: any = useSelector(selectFinanceSettings);
   const [total, setTotal]: any = useState(0);
-  const [taxRate, setTaxRate]: any = useState(0);
   const [taxTotal, setTaxTotal]: any = useState(0);
   const [currentYear, setCurrentYear]: any = useState(() => new Date().getFullYear());
-  const [lastNumber, setLastNumber]: any = useState(() => last_invoice_number + 1);
+  const [lastNumber, setLastNumber]: any = useState(() => Number(last_invoice_number || 0) + 1);
 
-  const handelTaxChange = (value: any) => {
-    setTaxRate(value / 100);
-  };
+  const watchedTaxRate = Form.useWatch('taxRate', form);
+  const watchedDiscount = Form.useWatch('discount', form);
 
   useEffect(() => {
     if (current) {
-      const { taxRate = 0, year, number } = current;
-      setTaxRate(taxRate / 100);
-      setCurrentYear(year);
-      setLastNumber(number);
+      const { year, number } = current;
+      if (year !== undefined) setCurrentYear(year);
+      if (number !== undefined) setLastNumber(number);
     }
   }, [current]);
+
   useEffect(() => {
-    const currentTotal = calculate.add(calculate.multiply(subTotal, taxRate), subTotal);
-    setTaxTotal(Number.parseFloat(calculate.multiply(subTotal, taxRate) as any));
-    setTotal(Number.parseFloat(currentTotal as any));
-  }, [subTotal, taxRate]);
+    const rate = Number(watchedTaxRate ?? (current?.taxRate ?? 0)) / 100;
+    const discount = Number(watchedDiscount ?? (current?.discount ?? 0));
+    const computedTax = Number.parseFloat(String(calculate.multiply(subTotal, rate) || 0));
+    const grossTotal = calculate.add(subTotal, computedTax);
+    const finalTotal = Math.max(0, Number.parseFloat(String(calculate.sub(grossTotal, discount) || 0)));
+    setTaxTotal(computedTax);
+    setTotal(finalTotal);
+  }, [subTotal, watchedTaxRate, watchedDiscount, current]);
 
   const addField: any = useRef(false);
+  const initializedRef = useRef(false);
 
   useEffect(() => {
-    addField.current.click();
-  }, []);
+    if (initializedRef.current) return;
+    initializedRef.current = true;
+    const existingItems = form?.getFieldValue('items');
+    if (!current && (!Array.isArray(existingItems) || existingItems.length === 0)) {
+      addField.current?.click?.();
+    }
+  }, [current, form]);
 
   return (
     <>
       <Row gutter={[12, 0]}>
-        <Col className="gutter-row" span={8}>
+        <Col className="gutter-row" xs={24} md={8}>
           <Form.Item
             name="client"
             label={translate('Client')}
             rules={[
               {
                 required: true,
+                message: 'Please select a client',
               },
             ]}
           >
             <AutoCompleteAsync
               entity={'client'}
               displayLabels={['name']}
-              searchFields={'name'}
+              searchFields={'name,email'}
               redirectLabel={'Add New Client'}
               withRedirect
               urlToRedirect={'/customer'}
+              placeholder={translate('Select Client')}
             />
           </Form.Item>
         </Col>
-        <Col className="gutter-row" span={3}>
+        <Col className="gutter-row" xs={12} md={4}>
           <Form.Item
             label={translate('number')}
             name="number"
@@ -100,7 +111,7 @@ function LoadInvoiceForm({ subTotal = 0, current = null, form }: any) {
             <InputNumber min={1} style={{ width: '100%' }} />
           </Form.Item>
         </Col>
-        <Col className="gutter-row" span={3}>
+        <Col className="gutter-row" xs={12} md={4}>
           <Form.Item
             label={translate('year')}
             name="year"
@@ -115,7 +126,7 @@ function LoadInvoiceForm({ subTotal = 0, current = null, form }: any) {
           </Form.Item>
         </Col>
 
-        <Col className="gutter-row" span={5}>
+        <Col className="gutter-row" xs={24} md={8}>
           <Form.Item
             label={translate('status')}
             name="status"
@@ -132,11 +143,11 @@ function LoadInvoiceForm({ subTotal = 0, current = null, form }: any) {
                 { value: 'pending', label: translate('Pending') },
                 { value: 'sent', label: translate('Sent') },
               ]}
-            ></Select>
+            />
           </Form.Item>
         </Col>
 
-        <Col className="gutter-row" span={8}>
+        <Col className="gutter-row" xs={24} md={8}>
           <Form.Item
             name="date"
             label={translate('Date')}
@@ -151,7 +162,7 @@ function LoadInvoiceForm({ subTotal = 0, current = null, form }: any) {
             <DatePicker style={{ width: '100%' }} format={dateFormat} />
           </Form.Item>
         </Col>
-        <Col className="gutter-row" span={6}>
+        <Col className="gutter-row" xs={24} md={6}>
           <Form.Item
             name="expiredDate"
             label={translate('Expire Date')}
@@ -166,7 +177,7 @@ function LoadInvoiceForm({ subTotal = 0, current = null, form }: any) {
             <DatePicker style={{ width: '100%' }} format={dateFormat} />
           </Form.Item>
         </Col>
-        <Col className="gutter-row" span={10}>
+        <Col className="gutter-row" xs={24} md={10}>
           <Form.Item label={translate('Note')} name="notes">
             <Input />
           </Form.Item>
@@ -174,14 +185,17 @@ function LoadInvoiceForm({ subTotal = 0, current = null, form }: any) {
       </Row>
       <Divider dashed />
       <Row gutter={[12, 12]} style={{ position: 'relative' }}>
-        <Col className="gutter-row" span={5}>
+        <Col className="gutter-row" span={4}>
+          <p>{translate('Product')}</p>
+        </Col>
+        <Col className="gutter-row" span={4}>
           <p>{translate('Item')}</p>
         </Col>
-        <Col className="gutter-row" span={7}>
+        <Col className="gutter-row" span={4}>
           <p>{translate('Description')}</p>
         </Col>
         <Col className="gutter-row" span={3}>
-          <p>{translate('Quantity')}</p>{' '}
+          <p>{translate('Quantity')}</p>
         </Col>
         <Col className="gutter-row" span={4}>
           <p>{translate('Price')}</p>
@@ -194,7 +208,17 @@ function LoadInvoiceForm({ subTotal = 0, current = null, form }: any) {
         {(fields: any, { add, remove }: any) => (
           <>
             {fields.map((field: any) => (
-              <ItemRow key={field.key} remove={remove} field={field} current={current} form={form}></ItemRow>
+              <ItemRow
+                key={field.key}
+                remove={(idx: any) => {
+                  remove(idx);
+                  setTimeout(() => onItemsChange?.(), 0);
+                }}
+                field={field}
+                current={current}
+                form={form}
+                onItemChange={onItemsChange}
+              />
             ))}
             <Form.Item>
               <Button
@@ -211,7 +235,7 @@ function LoadInvoiceForm({ subTotal = 0, current = null, form }: any) {
         )}
       </Form.List>
       <Divider dashed />
-      <div style={{ position: 'relative', width: ' 100%', float: 'right' }}>
+      <div style={{ position: 'relative', width: '100%', float: 'right' }}>
         <Row gutter={[12, -5]}>
           <Col className="gutter-row" span={5}>
             <Form.Item>
@@ -221,14 +245,7 @@ function LoadInvoiceForm({ subTotal = 0, current = null, form }: any) {
             </Form.Item>
           </Col>
           <Col className="gutter-row" span={4} offset={10}>
-            <p
-              style={{
-                paddingLeft: '12px',
-                paddingTop: '5px',
-                margin: 0,
-                textAlign: 'right',
-              }}
-            >
+            <p style={{ paddingLeft: '12px', paddingTop: '5px', margin: 0, textAlign: 'right' }}>
               {translate('Sub Total')} :
             </p>
           </Col>
@@ -240,15 +257,15 @@ function LoadInvoiceForm({ subTotal = 0, current = null, form }: any) {
           <Col className="gutter-row" span={4} offset={15}>
             <Form.Item
               name="taxRate"
+              initialValue={0}
               rules={[
                 {
                   required: true,
+                  message: 'Please select a tax rate',
                 },
               ]}
             >
               <SelectAsync
-                value={taxRate}
-                onChange={handelTaxChange}
                 entity={'taxes'}
                 outputValue={'taxValue'}
                 displayLabels={['taxName']}
@@ -265,14 +282,19 @@ function LoadInvoiceForm({ subTotal = 0, current = null, form }: any) {
         </Row>
         <Row gutter={[12, -5]}>
           <Col className="gutter-row" span={4} offset={15}>
-            <p
-              style={{
-                paddingLeft: '12px',
-                paddingTop: '5px',
-                margin: 0,
-                textAlign: 'right',
-              }}
-            >
+            <p style={{ paddingLeft: '12px', paddingTop: '5px', margin: 0, textAlign: 'right' }}>
+              {translate('Discount')} :
+            </p>
+          </Col>
+          <Col className="gutter-row" span={5}>
+            <Form.Item name="discount" initialValue={0}>
+              <InputNumber min={0} style={{ width: '100%' }} className="moneyInput" controls={false} />
+            </Form.Item>
+          </Col>
+        </Row>
+        <Row gutter={[12, -5]}>
+          <Col className="gutter-row" span={4} offset={15}>
+            <p style={{ paddingLeft: '12px', paddingTop: '5px', margin: 0, textAlign: 'right' }}>
               {translate('Total')} :
             </p>
           </Col>

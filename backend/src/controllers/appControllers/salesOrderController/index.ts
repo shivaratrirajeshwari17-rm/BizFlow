@@ -203,7 +203,7 @@ function modelController() {
     for (const oldItem of previousItems) {
       const oldProductRef = resolveProductRef(oldItem);
       if (oldProductRef && oldItem.quantity) {
-        if (['draft', 'pending', 'cancelled'].includes(previousOrder.status)) {
+        if (['draft', 'pending'].includes(previousOrder.status)) {
           await stockService.releaseStock({
             productId: oldProductRef,
             quantity: oldItem.quantity,
@@ -394,6 +394,12 @@ function modelController() {
       year: currentYear,
     }).save();
 
+    const updatedInvoice = await InvoiceModel.findOneAndUpdate(
+      { _id: invoice._id },
+      { pdf: 'invoice-' + invoice._id + '.pdf' },
+      { new: true }
+    ).exec();
+
     // Update Sales Order status
     await Model.findOneAndUpdate(
       { _id: req.params.id, removed: false },
@@ -402,7 +408,7 @@ function modelController() {
 
     return res.status(200).json({
       success: true,
-      result: invoice,
+      result: updatedInvoice || invoice,
       message: 'Sales Order converted to Invoice successfully',
     });
   };

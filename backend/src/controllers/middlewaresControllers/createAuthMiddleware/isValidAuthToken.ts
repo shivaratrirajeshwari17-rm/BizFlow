@@ -74,12 +74,16 @@ const isValidAuthToken = async (
       next();
     }
   } catch (error: unknown) {
-    const err = error as { message?: string };
-    return res.status(500).json({
+    const err = error as { name?: string; message?: string };
+    const isJwtError =
+      err?.name === 'JsonWebTokenError' ||
+      err?.name === 'TokenExpiredError' ||
+      err?.name === 'NotBeforeError';
+    return res.status(isJwtError ? 401 : 500).json({
       success: false,
       result: null,
-      message: err?.message,
-      error: err,
+      message: isJwtError ? 'Invalid or expired authentication token.' : err?.message,
+      error: isJwtError ? { name: err.name } : err,
       controller: 'isValidAuthToken',
       jwtExpired: true,
     });

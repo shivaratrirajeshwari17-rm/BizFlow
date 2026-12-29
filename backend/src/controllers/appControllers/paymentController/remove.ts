@@ -21,44 +21,50 @@ const remove = async (req: Request, res: Response) => {
   }
 
   const { _id: paymentId, amount: previousAmount } = previousPayment;
-  const { id: invoiceId, total, discount, credit: previousCredit } = previousPayment.invoice;
+  const invoiceDoc = previousPayment.invoice;
 
   // Find the document by id and delete it
   let updates = {
     removed: true,
   };
-  // Find the document by id and delete it
   const result = await Model.findOneAndUpdate(
     { _id: req.params.id, removed: false },
     { $set: updates },
     {
-      new: true, // return the new result instead of the old one
+      new: true,
     }
   ).exec();
-  // If no results found, return document not found
 
-  let paymentStatus =
-    total - discount === previousCredit - previousAmount
-      ? 'paid'
-      : previousCredit - previousAmount > 0
-      ? 'partially'
-      : 'unpaid';
+  if (invoiceDoc) {
+    const invoiceId = invoiceDoc.id || invoiceDoc._id;
+    const total = Number(invoiceDoc.total || 0);
+    const discount = Number(invoiceDoc.discount || 0);
+    const previousCredit = Number(invoiceDoc.credit || 0);
+    const nextCredit = Math.max(0, previousCredit - Number(previousAmount || 0));
 
-  const updateInvoice = await Invoice.findOneAndUpdate(
-    { _id: invoiceId },
-    {
-      $pull: {
-        payment: paymentId,
+    let paymentStatus =
+      total - discount === nextCredit
+        ? 'paid'
+        : nextCredit > 0
+        ? 'partially'
+        : 'unpaid';
+
+    await Invoice.findOneAndUpdate(
+      { _id: invoiceId },
+      {
+        $pull: {
+          payment: paymentId,
+        },
+        $set: {
+          credit: nextCredit,
+          paymentStatus: paymentStatus,
+        },
       },
-      $inc: { credit: -previousAmount },
-      $set: {
-        paymentStatus: paymentStatus,
-      },
-    },
-    {
-      new: true, // return the new result instead of the old one
-    }
-  ).exec();
+      {
+        new: true,
+      }
+    ).exec();
+  }
 
   return res.status(200).json({
     success: true,

@@ -1,5 +1,7 @@
 import type { Request, Response } from 'express';
 
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const search = async (Model: any, req: Request, res: Response) => {
   // console.log(req.query.fields)
   // if (req.query.q === undefined || req.query.q.trim() === '') {
@@ -17,7 +19,9 @@ const search = async (Model: any, req: Request, res: Response) => {
   const fields: { $or: Array<Record<string, unknown>> } = { $or: [] };
 
   for (const field of fieldsArray) {
-    fields.$or.push({ [field]: { $regex: new RegExp(String(req.query.q ?? ''), 'i') } });
+    fields.$or.push({
+      [field]: { $regex: new RegExp(escapeRegExp(String(req.query.q ?? '')), 'i') },
+    });
   }
   // console.log(fields)
 

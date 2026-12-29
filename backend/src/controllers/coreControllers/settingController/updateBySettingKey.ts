@@ -16,7 +16,7 @@ const updateBySettingKey = async (req: Request, res: Response) => {
   }
   const { settingValue } = req.body;
 
-  if (!settingValue) {
+  if (settingValue === undefined) {
     return res.status(202).json({
       success: false,
       result: null,

@@ -3,7 +3,6 @@ import { request } from '@/request';
 import useFetch from '@/hooks/useFetch';
 import { Select, Tag } from 'antd';
 import { useNavigate } from 'react-router-dom';
-import { generate as uniqueId } from 'shortid';
 import color from '@/utils/color';
 import useLanguage from '@/locale/useLanguage';
 
@@ -25,72 +24,87 @@ const SelectAsync = ({
   const navigate = useNavigate();
 
   const asyncList = () => {
-    return request.list({ entity });
+    return request.listAll({ entity });
   };
   const { result, isLoading: fetchIsLoading, isSuccess }: any = useFetch(asyncList);
+
   useEffect(() => {
-    isSuccess && setOptions(result);
-  }, [isSuccess]);
+    if (isSuccess) {
+      setOptions(Array.isArray(result) ? result : []);
+    }
+  }, [isSuccess, result]);
 
   const labels = (optionField: any) => {
-    return displayLabels.map((x: any) => optionField[x]).join(' ');
+    if (!optionField || typeof optionField !== 'object') return String(optionField ?? '');
+    return displayLabels
+      .map((x: any) => optionField[x])
+      .filter((part: any) => part !== undefined && part !== null && part !== '')
+      .join(' ');
   };
+
   useEffect(() => {
-    if (value !== undefined) {
-      const val = value?.[outputValue] ?? value;
-      setCurrentValue(val);
-      onChange(val);
+    if (value === undefined || value === null) {
+      setCurrentValue(undefined);
+      return;
     }
-  }, [value]);
+    const val = typeof value === 'object' ? value?.[outputValue] ?? value?._id : value;
+    setCurrentValue(val);
+  }, [value, outputValue]);
 
   const handleSelectChange = (newValue: any) => {
     if (newValue === 'redirectURL') {
+      setCurrentValue(undefined);
+      onChange?.(undefined);
       navigate(urlToRedirect);
-    } else {
-      const val = newValue?.[outputValue] ?? newValue;
-      setCurrentValue(newValue);
-      onChange(val);
+      return;
     }
+    const val =
+      typeof newValue === 'object' && newValue !== null
+        ? newValue?.[outputValue] ?? newValue?._id
+        : newValue;
+    setCurrentValue(val);
+    onChange?.(val);
   };
 
   const optionsList = () => {
-    const list: any[] = [];
-
-    // if (selectOptions.length === 0 && withRedirect) {
-    //   const value = 'redirectURL';
-    //   const label = `+ ${translate(redirectLabel)}`;
-    //   list.push({ value, label });
-    // }
-    selectOptions.map((optionField: any) => {
-      const value = optionField[outputValue] ?? optionField;
+    return selectOptions.map((optionField: any) => {
+      const optionValue = optionField[outputValue] ?? optionField._id ?? optionField;
       const label = labels(optionField);
-      const currentColor = optionField[outputValue]?.color ?? optionField?.color;
+      const currentColor = optionField?.color;
       const labelColor = color.find((x: any) => x.color === currentColor);
-      list.push({ value, label, color: labelColor?.color });
+      return { value: optionValue, label, color: labelColor?.color };
     });
-
-    return list;
   };
 
   return (
     <Select
       loading={fetchIsLoading}
       disabled={fetchIsLoading}
+      allowClear
       value={currentValue}
       onChange={handleSelectChange}
+      onClear={() => {
+        setCurrentValue(undefined);
+        onChange?.(undefined);
+      }}
       placeholder={placeholder}
+      style={{ width: '100%' }}
     >
-      {optionsList()?.map((option: any) => {
-        return (
-          <Select.Option key={`${uniqueId()}`} value={option.value}>
+      {optionsList().map((option: any, index: number) => (
+        <Select.Option key={`${String(option.value)}-${index}`} value={option.value}>
+          {option.color ? (
             <Tag bordered={false} color={option.color}>
               {option.label}
             </Tag>
-          </Select.Option>
-        );
-      })}
+          ) : (
+            option.label
+          )}
+        </Select.Option>
+      ))}
       {withRedirect && (
-        <Select.Option value={'redirectURL'}>{`+ ` + translate(redirectLabel)}</Select.Option>
+        <Select.Option key="redirectURL" value={'redirectURL'}>
+          {`+ ` + translate(redirectLabel)}
+        </Select.Option>
       )}
     </Select>
   );

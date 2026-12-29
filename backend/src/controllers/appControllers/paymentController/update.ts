@@ -9,11 +9,12 @@ const { calculate } = require('@/helpers');
 import type { Request, Response } from 'express';
 
 const update = async (req: Request, res: Response) => {
-  if (req.body.amount === 0) {
-    return res.status(202).json({
+  const currentAmount = Number(req.body.amount);
+  if (!Number.isFinite(currentAmount) || currentAmount <= 0) {
+    return res.status(400).json({
       success: false,
       result: null,
-      message: `The Minimum Amount couldn't be 0`,
+      message: 'Payment amount must be a positive number greater than 0',
     });
   }
   // Find document by id and updates with the required fields
@@ -22,27 +23,37 @@ const update = async (req: Request, res: Response) => {
     removed: false,
   });
 
-  const { amount: previousAmount } = previousPayment;
-  const { id: invoiceId, total, discount, credit: previousCredit } = previousPayment.invoice;
+  if (!previousPayment || !previousPayment.invoice) {
+    return res.status(404).json({
+      success: false,
+      result: null,
+      message: 'Payment or associated invoice not found',
+    });
+  }
 
-  const { amount: currentAmount } = req.body;
+  const previousAmount = Number(previousPayment.amount || 0);
+  const total = Number(previousPayment.invoice.total || 0);
+  const discount = Number(previousPayment.invoice.discount || 0);
+  const previousCredit = Number(previousPayment.invoice.credit || 0);
 
   const changedAmount = calculate.sub(currentAmount, previousAmount);
   const maxAmount = calculate.sub(total, calculate.add(discount, previousCredit));
 
   if (changedAmount > maxAmount) {
-    return res.status(202).json({
+    return res.status(400).json({
       success: false,
       result: null,
-      message: `The Max Amount you can add is ${maxAmount + previousAmount}`,
-      error: `The Max Amount you can add is ${maxAmount + previousAmount}`,
+      message: `The Max Amount you can add is ${calculate.add(maxAmount, previousAmount)}`,
+      error: `The Max Amount you can add is ${calculate.add(maxAmount, previousAmount)}`,
     });
   }
 
+  const totalDue = calculate.sub(total, discount);
+  const newCredit = calculate.add(previousCredit, changedAmount);
   let paymentStatus =
-    calculate.sub(total, discount) === calculate.add(previousCredit, changedAmount)
+    totalDue === newCredit
       ? 'paid'
-      : calculate.add(previousCredit, changedAmount) > 0
+      : newCredit > 0
       ? 'partially'
       : 'unpaid';
 
@@ -50,7 +61,7 @@ const update = async (req: Request, res: Response) => {
   const updates = {
     number: req.body.number,
     date: req.body.date,
-    amount: req.body.amount,
+    amount: currentAmount,
     paymentMode: req.body.paymentMode,
     ref: req.body.ref,
     description: req.body.description,

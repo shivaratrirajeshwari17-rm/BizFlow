@@ -9,6 +9,13 @@ const updateManySetting = async (req: Request, res: Response) => {
   let settingsHasError = false;
   const updateDataArray = [];
   const { settings } = req.body;
+  if (!Array.isArray(settings)) {
+    return res.status(400).json({
+      success: false,
+      result: null,
+      message: 'Settings must be an array',
+    });
+  }
 
   for (const setting of settings) {
     if (!setting.hasOwnProperty('settingKey') || !setting.hasOwnProperty('settingValue')) {
@@ -42,7 +49,8 @@ const updateManySetting = async (req: Request, res: Response) => {
   }
   const result = await Model.bulkWrite(updateDataArray);
 
-  if (!result || result.nMatched < 1) {
+  const matched = result ? (result.matchedCount ?? result.nMatched ?? 0) : 0;
+  if (!result || matched < 1) {
     return res.status(404).json({
       success: false,
       result: null,

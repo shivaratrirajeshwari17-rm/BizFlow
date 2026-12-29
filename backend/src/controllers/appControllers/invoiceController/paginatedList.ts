@@ -4,6 +4,8 @@ const Model = mongoose.model('Invoice');
 
 import type { Request, Response } from 'express';
 
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const paginatedList = async (req: Request, res: Response) => {
   const query = req.query as unknown as Record<string, string>;
   const page = Number(query.page) || 1;
@@ -22,7 +24,9 @@ const paginatedList = async (req: Request, res: Response) => {
   fields = fieldsArray.length === 0 ? {} : { $or: [] };
 
   for (const field of fieldsArray) {
-    fields.$or.push({ [field]: { $regex: new RegExp(String(query.q ?? ''), 'i') } });
+    fields.$or.push({
+      [field]: { $regex: new RegExp(escapeRegExp(String(query.q ?? '')), 'i') },
+    });
   }
 
   let filterCondition: Record<string, unknown> = {};

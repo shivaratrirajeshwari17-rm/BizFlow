@@ -1,4 +1,5 @@
 import React from 'react';
+import { useDispatch } from 'react-redux';
 
 import useLanguage from '@/locale/useLanguage';
 
@@ -6,17 +7,30 @@ import { Switch } from 'antd';
 import { CloseOutlined, CheckOutlined } from '@ant-design/icons';
 import CrudModule from '@/modules/CrudModule/CrudModule';
 import TaxForm from '@/forms/TaxForm';
+import { crud } from '@/redux/crud/actions';
 
 export default function Taxes() {
   const translate = useLanguage();
+  const dispatch: any = useDispatch();
   const entity = 'taxes';
   const searchConfig = {
-    displayLabels: ['name'],
-    searchFields: 'name',
+    displayLabels: ['taxName'],
+    searchFields: 'taxName',
     outputValue: '_id',
   };
 
-  const deleteModalLabels = ['name'];
+  const deleteModalLabels = ['taxName'];
+
+  const handleToggle = async (record: any, field: 'isDefault' | 'enabled', checked: boolean) => {
+    await dispatch(
+      crud.update({
+        entity,
+        id: record._id,
+        jsonData: { [field]: checked },
+      })
+    );
+    dispatch(crud.list({ entity }));
+  };
 
   const readColumns = [
     {
@@ -67,6 +81,7 @@ export default function Taxes() {
             checked={record.isDefault}
             checkedChildren={<CheckOutlined />}
             unCheckedChildren={<CloseOutlined />}
+            onChange={(checked: boolean) => handleToggle(record, 'isDefault', checked)}
           />
         );
       },
@@ -90,6 +105,7 @@ export default function Taxes() {
             checked={record.enabled}
             checkedChildren={<CheckOutlined />}
             unCheckedChildren={<CloseOutlined />}
+            onChange={(checked: boolean) => handleToggle(record, 'enabled', checked)}
           />
         );
       },

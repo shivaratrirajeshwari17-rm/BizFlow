@@ -168,6 +168,10 @@ export default function DataTable({ config, extra = [] }: any) {
   }, []);
 
   const filterTable = (value: any) => {
+    if (!value) {
+      dispatch(erp.list({ entity }));
+      return;
+    }
     const options = { equal: value, filter: searchConfig?.entity };
     dispatch(erp.list({ entity, options }));
   };
@@ -190,7 +194,11 @@ export default function DataTable({ config, extra = [] }: any) {
             // withRedirect
             // urlToRedirect={'/customer'}
           />,
-          <Button onClick={handelDataTableLoad} key="refresh-button" icon={<RedoOutlined />}>
+          <Button
+            onClick={() => handelDataTableLoad({ current: 1, pageSize: 10 })}
+            key="refresh-button"
+            icon={<RedoOutlined />}
+          >
             {translate('Refresh')}
           </Button>,
 

@@ -51,32 +51,35 @@ export default function CreateItem({ config, CreateForm }: any) {
   const [form] = Form.useForm();
   const [subTotal, setSubTotal]: any = useState(0);
   const [offerSubTotal, setOfferSubTotal]: any = useState(0);
-  const handelValuesChange = (changedValues: any, values: any) => {
-    const items = values['items'];
-    let subTotal = 0;
-    let subOfferTotal = 0;
+  const recalcSubTotal = (values?: any) => {
+    const items = values ? values['items'] : form.getFieldValue('items');
+    let nextSubTotal = 0;
+    let nextOfferSubTotal = 0;
 
-    if (items) {
-      items.map((item: any) => {
+    if (Array.isArray(items)) {
+      items.forEach((item: any) => {
         if (item) {
           if (item.offerPrice && item.quantity) {
-            let offerTotal = calculate.multiply(item['quantity'], item['offerPrice']);
-            subOfferTotal = calculate.add(subOfferTotal, offerTotal);
+            const offerTotal = calculate.multiply(item['quantity'], item['offerPrice']);
+            nextOfferSubTotal = calculate.add(nextOfferSubTotal, offerTotal);
           }
           if (item.quantity && item.price) {
-            let total = calculate.multiply(item['quantity'], item['price']);
-            //sub total
-            subTotal = calculate.add(subTotal, total);
+            const total = calculate.multiply(item['quantity'], item['price']);
+            nextSubTotal = calculate.add(nextSubTotal, total);
           }
         }
       });
-      setSubTotal(subTotal);
-      setOfferSubTotal(subOfferTotal);
     }
+    setSubTotal(nextSubTotal);
+    setOfferSubTotal(nextOfferSubTotal);
+  };
+
+  const handelValuesChange = (_changedValues: any, values: any) => {
+    recalcSubTotal(values);
   };
 
   useEffect(() => {
-    if (isSuccess) {
+    if (isSuccess && result?._id) {
       form.resetFields();
       dispatch(erp.resetAction({ actionType: 'create' }));
       setSubTotal(0);
@@ -84,23 +87,19 @@ export default function CreateItem({ config, CreateForm }: any) {
       navigate(`/${entity.toLowerCase()}/read/${result._id}`);
     }
     return () => {};
-  }, [isSuccess]);
+  }, [isSuccess, result]);
 
   const onSubmit = (fieldsValue: any) => {
-    console.log('🚀 ~ onSubmit ~ fieldsValue:', fieldsValue);
-    if (fieldsValue) {
-      if (fieldsValue.items) {
-        let newList = [...fieldsValue.items];
-        newList.map((item: any) => {
-          item.total = calculate.multiply(item.quantity, item.price);
-        });
-        fieldsValue = {
-          ...fieldsValue,
-          items: newList,
-        };
-      }
+    let payload = { ...fieldsValue };
+    if (Array.isArray(payload.items)) {
+      payload.items = payload.items
+        .filter(Boolean)
+        .map((item: any) => ({
+          ...item,
+          total: calculate.multiply(item.quantity || 0, item.price || 0),
+        }));
     }
-    dispatch(erp.create({ entity, jsonData: fieldsValue }));
+    dispatch(erp.create({ entity, jsonData: payload }));
   };
 
   return (
@@ -131,7 +130,12 @@ export default function CreateItem({ config, CreateForm }: any) {
       <Divider dashed />
       <Loading isLoading={isLoading}>
         <Form form={form} layout="vertical" onFinish={onSubmit} onValuesChange={handelValuesChange}>
-          <CreateForm subTotal={subTotal} offerTotal={offerSubTotal} form={form} />
+          <CreateForm
+            subTotal={subTotal}
+            offerTotal={offerSubTotal}
+            form={form}
+            onItemsChange={() => recalcSubTotal()}
+          />
         </Form>
       </Loading>
     </>

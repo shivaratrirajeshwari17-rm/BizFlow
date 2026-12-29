@@ -18,62 +18,38 @@ export default function UpdateForm({ config, formElements, withUpload = false }:
   const { current, isLoading, isSuccess }: any = useSelector(selectUpdatedItem);
 
   const { state, crudContextAction } = useCrudContext();
-
-  /////
-
   const { panel, collapsedBox, readBox } = crudContextAction;
 
   const showCurrentRecord = () => {
     readBox.open();
   };
 
-  /////
   const [form] = Form.useForm();
 
   const onSubmit = (fieldsValue: any) => {
     const id = current._id;
+    const payload: Record<string, any> = { ...fieldsValue };
 
-    if (fieldsValue.file && withUpload) {
-      fieldsValue.file = fieldsValue.file[0].originFileObj;
+    if (payload.file && withUpload) {
+      payload.file = payload.file[0].originFileObj;
     }
-    // const trimmedValues = Object.keys(fieldsValue).reduce((acc, key) => {
-    //   acc[key] = typeof fieldsValue[key] === 'string' ? fieldsValue[key].trim() : fieldsValue[key];
-    //   return acc;
-    // }, {});
-    dispatch(crud.update({ entity, id, jsonData: fieldsValue, withUpload }));
+
+    for (const dateKey of ['birthday', 'date', 'expiredDate']) {
+      if (payload[dateKey] && dayjs.isDayjs(payload[dateKey])) {
+        payload[dateKey] = payload[dateKey].format('YYYY-MM-DDTHH:mm:ss.SSSZ');
+      }
+    }
+
+    dispatch(crud.update({ entity, id, jsonData: payload, withUpload }));
   };
+
   useEffect(() => {
     if (current) {
       let newValues = { ...current };
-      if (newValues.birthday) {
-        newValues = {
-          ...newValues,
-          birthday: dayjs(newValues['birthday']).format('YYYY-MM-DDTHH:mm:ss.SSSZ'),
-        };
-      }
-      if (newValues.date) {
-        newValues = {
-          ...newValues,
-          date: dayjs(newValues['date']).format('YYYY-MM-DDTHH:mm:ss.SSSZ'),
-        };
-      }
-      if (newValues.expiredDate) {
-        newValues = {
-          ...newValues,
-          expiredDate: dayjs(newValues['expiredDate']).format('YYYY-MM-DDTHH:mm:ss.SSSZ'),
-        };
-      }
-      if (newValues.created) {
-        newValues = {
-          ...newValues,
-          created: dayjs(newValues['created']).format('YYYY-MM-DDTHH:mm:ss.SSSZ'),
-        };
-      }
-      if (newValues.updated) {
-        newValues = {
-          ...newValues,
-          updated: dayjs(newValues['updated']).format('YYYY-MM-DDTHH:mm:ss.SSSZ'),
-        };
+      for (const dateKey of ['birthday', 'date', 'expiredDate', 'created', 'updated']) {
+        if (newValues[dateKey]) {
+          newValues[dateKey] = dayjs(newValues[dateKey]);
+        }
       }
       form.resetFields();
       form.setFieldsValue(newValues);

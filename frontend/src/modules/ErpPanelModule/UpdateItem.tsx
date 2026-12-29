@@ -62,41 +62,46 @@ export default function UpdateItem({ config, UpdateForm }: any) {
 
   const { id = '' } = useParams();
 
-  const handelValuesChange = (changedValues: any, values: any) => {
-    const items = values['items'];
-    let subTotal = 0;
+  const recalcSubTotal = (values?: any) => {
+    const items = values ? values['items'] : form.getFieldValue('items');
+    let nextSubTotal = 0;
 
-    if (items) {
-      items.map((item: any) => {
-        if (item) {
-          if (item.quantity && item.price) {
-            let total = calculate.multiply(item['quantity'], item['price']);
-            //sub total
-            subTotal = calculate.add(subTotal, total);
-          }
+    if (Array.isArray(items)) {
+      items.forEach((item: any) => {
+        if (item && item.quantity && item.price) {
+          const total = calculate.multiply(item['quantity'], item['price']);
+          nextSubTotal = calculate.add(nextSubTotal, total);
         }
       });
-      setSubTotal(subTotal);
     }
+    setSubTotal(nextSubTotal);
+  };
+
+  const handelValuesChange = (_changedValues: any, values: any) => {
+    recalcSubTotal(values);
   };
 
   const onSubmit = (fieldsValue: any) => {
     let dataToUpdate = { ...fieldsValue };
     if (fieldsValue) {
-      if (fieldsValue.date || fieldsValue.expiredDate) {
+      if (fieldsValue.date) {
         dataToUpdate.date = dayjs(fieldsValue.date).format('YYYY-MM-DDTHH:mm:ss.SSSZ');
+      }
+      if (fieldsValue.expiredDate) {
         dataToUpdate.expiredDate = dayjs(fieldsValue.expiredDate).format(
           'YYYY-MM-DDTHH:mm:ss.SSSZ'
         );
       }
-      if (fieldsValue.items) {
-        let newList: any[] = [];
-        fieldsValue.items.map((item: any) => {
-          const { quantity, price, itemName, description, product } = item;
-          const total = item.quantity * item.price;
-          newList.push({ total, quantity, price, itemName, description, product });
-        });
-        dataToUpdate.items = newList;
+      if (Array.isArray(fieldsValue.items)) {
+        dataToUpdate.items = fieldsValue.items
+          .filter(Boolean)
+          .map((item: any) => {
+            const { quantity, price, itemName, description, product } = item;
+            const total = calculate.multiply(quantity || 0, price || 0);
+            const productId =
+              product && typeof product === 'object' ? product._id : product;
+            return { total, quantity, price, itemName, description, product: productId };
+          });
       }
     }
 
@@ -168,7 +173,12 @@ export default function UpdateItem({ config, UpdateForm }: any) {
       <Divider dashed />
       <Loading isLoading={isLoading}>
         <Form form={form} layout="vertical" onFinish={onSubmit} onValuesChange={handelValuesChange}>
-          <UpdateForm subTotal={subTotal} current={current} form={form} />
+          <UpdateForm
+            subTotal={subTotal}
+            current={current}
+            form={form}
+            onItemsChange={() => recalcSubTotal()}
+          />
         </Form>
       </Loading>
     </>

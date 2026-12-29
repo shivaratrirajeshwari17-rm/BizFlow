@@ -7,6 +7,8 @@ import type { AuthenticatedRequest } from '@/types/common';
 const ProductModel = mongoose.model('Product');
 const stockService = require('@/services/stockService');
 
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 function modelController() {
   const Model = mongoose.model('InventoryStock');
   const methods = createCRUDController('InventoryStock');
@@ -76,7 +78,7 @@ function modelController() {
       // Direct field regex matches
       for (const field of fieldsArray) {
         if (field === 'product.name' || field === 'product.sku') continue; // handled via lookup
-        orConditions.push({ [field]: { $regex: new RegExp(q, 'i') } });
+        orConditions.push({ [field]: { $regex: new RegExp(escapeRegExp(q), 'i') } });
       }
 
       // If searching by product name/sku, we need lookup (handled at query level)
@@ -129,8 +131,8 @@ function modelController() {
         {
           $match: {
             $or: [
-              { 'product.name': { $regex: new RegExp(q, 'i') } },
-              { 'product.sku': { $regex: new RegExp(q, 'i') } },
+              { 'product.name': { $regex: new RegExp(escapeRegExp(q), 'i') } },
+              { 'product.sku': { $regex: new RegExp(escapeRegExp(q), 'i') } },
               ...(match.$or || []),
             ],
           },
@@ -154,8 +156,8 @@ function modelController() {
         {
           $match: {
             $or: [
-              { 'product.name': { $regex: new RegExp(q, 'i') } },
-              { 'product.sku': { $regex: new RegExp(q, 'i') } },
+              { 'product.name': { $regex: new RegExp(escapeRegExp(q), 'i') } },
+              { 'product.sku': { $regex: new RegExp(escapeRegExp(q), 'i') } },
               ...(match.$or || []),
             ],
           },
@@ -195,7 +197,7 @@ function modelController() {
     fields = fieldsArray.length === 0 ? {} : { $or: [] };
 
     for (const field of fieldsArray) {
-      fields.$or.push({ [field]: { $regex: new RegExp(String(query.q ?? ''), 'i') } });
+      fields.$or.push({ [field]: { $regex: new RegExp(escapeRegExp(String(query.q ?? '')), 'i') } });
     }
 
     const resultsPromise = Model.find({
@@ -267,8 +269,8 @@ function modelController() {
         {
           $match: {
             $or: [
-              { 'product.name': { $regex: new RegExp(q, 'i') } },
-              { 'product.sku': { $regex: new RegExp(q, 'i') } },
+              { 'product.name': { $regex: new RegExp(escapeRegExp(q), 'i') } },
+              { 'product.sku': { $regex: new RegExp(escapeRegExp(q), 'i') } },
             ],
           },
         },
@@ -295,7 +297,7 @@ function modelController() {
     // Direct field search
     const fields: { $or: Array<Record<string, unknown>> } = { $or: [] };
     for (const field of fieldsArray) {
-      fields.$or.push({ [field]: { $regex: new RegExp(q, 'i') } });
+      fields.$or.push({ [field]: { $regex: new RegExp(escapeRegExp(q), 'i') } });
     }
 
     let results = await Model.find({ ...fields, removed: false }).limit(20).exec();

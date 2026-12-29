@@ -1,4 +1,5 @@
 import React from 'react';
+import { useDispatch } from 'react-redux';
 
 import useLanguage from '@/locale/useLanguage';
 
@@ -6,10 +7,23 @@ import { Switch } from 'antd';
 import { CloseOutlined, CheckOutlined } from '@ant-design/icons';
 import CrudModule from '@/modules/CrudModule/CrudModule';
 import PaymentModeForm from '@/forms/PaymentModeForm';
+import { crud } from '@/redux/crud/actions';
 
 export default function PaymentMode() {
   const translate = useLanguage();
+  const dispatch: any = useDispatch();
   const entity = 'paymentmode';
+
+  const handleToggle = async (record: any, field: 'isDefault' | 'enabled', checked: boolean) => {
+    await dispatch(
+      crud.update({
+        entity,
+        id: record._id,
+        jsonData: { [field]: checked },
+      })
+    );
+    dispatch(crud.list({ entity }));
+  };
   const searchConfig = {
     displayLabels: ['name'],
     searchFields: 'name',
@@ -64,6 +78,7 @@ export default function PaymentMode() {
             checked={record.isDefault}
             checkedChildren={<CheckOutlined />}
             unCheckedChildren={<CloseOutlined />}
+            onChange={(checked: boolean) => handleToggle(record, 'isDefault', checked)}
           />
         );
       },
@@ -87,6 +102,7 @@ export default function PaymentMode() {
             checked={record.enabled}
             checkedChildren={<CheckOutlined />}
             unCheckedChildren={<CloseOutlined />}
+            onChange={(checked: boolean) => handleToggle(record, 'enabled', checked)}
           />
         );
       },

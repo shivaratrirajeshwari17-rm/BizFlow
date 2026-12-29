@@ -49,13 +49,49 @@ const dashboardController = {
       // Outstanding (unpaid + partially paid)
       const outstanding = await InvoiceModel.aggregate([
         { $match: { removed: false, paymentStatus: { $in: ['unpaid', 'partially'] } } },
-        { $group: { _id: null, total: { $sum: { $subtract: ['$total', '$credit'] } }, count: { $sum: 1 } } },
+        {
+          $group: {
+            _id: null,
+            total: {
+              $sum: {
+                $max: [
+                  0,
+                  {
+                    $subtract: [
+                      { $subtract: ['$total', { $ifNull: ['$discount', 0] }] },
+                      { $ifNull: ['$credit', 0] },
+                    ],
+                  },
+                ],
+              },
+            },
+            count: { $sum: 1 },
+          },
+        },
       ]);
 
       // Overdue invoices
       const overdue = await InvoiceModel.aggregate([
         { $match: { removed: false, paymentStatus: { $in: ['unpaid', 'partially'] }, expiredDate: { $lt: now } } },
-        { $group: { _id: null, total: { $sum: { $subtract: ['$total', '$credit'] } }, count: { $sum: 1 } } },
+        {
+          $group: {
+            _id: null,
+            total: {
+              $sum: {
+                $max: [
+                  0,
+                  {
+                    $subtract: [
+                      { $subtract: ['$total', { $ifNull: ['$discount', 0] }] },
+                      { $ifNull: ['$credit', 0] },
+                    ],
+                  },
+                ],
+              },
+            },
+            count: { $sum: 1 },
+          },
+        },
       ]);
 
       // Products count
@@ -68,7 +104,16 @@ const dashboardController = {
             },
           },
         },
-        { $match: { $expr: { $lte: ['$availableQuantity', '$minStock'] } } },
+        {
+          $match: {
+            $expr: {
+              $and: [
+                { $gt: ['$availableQuantity', 0] },
+                { $lte: ['$availableQuantity', '$minStock'] },
+              ],
+            },
+          },
+        },
         { $count: 'total' },
       ]);
       const outOfStockAgg = await ProductModel.aggregate([
@@ -80,7 +125,7 @@ const dashboardController = {
             },
           },
         },
-        { $match: { $expr: { $eq: ['$availableQuantity', 0] } } },
+        { $match: { $expr: { $lte: ['$availableQuantity', 0] } } },
         { $count: 'total' },
       ]);
       const [totalProducts] = await Promise.all([
@@ -119,7 +164,8 @@ const dashboardController = {
         .sort({ created: -1 })
         .limit(5)
         .populate('client', 'name')
-        .select('number amount paymentMethod created')
+        .populate('paymentMode', 'name')
+        .select('number amount paymentMode created')
         .exec();
 
       const currentMonthRevenue = invoicesThisMonth[0]?.total || 0;

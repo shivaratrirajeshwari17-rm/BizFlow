@@ -36,7 +36,7 @@ export default function PaymentForm({ maxAmount = null, isUpdateForm = false }: 
             type: 'object',
           },
         ]}
-        initialValue={dayjs().add(30, 'days')}
+        initialValue={dayjs()}
         style={{ width: '100%' }}
       >
         <DatePicker format={dateFormat} style={{ width: '100%' }} />
@@ -44,7 +44,7 @@ export default function PaymentForm({ maxAmount = null, isUpdateForm = false }: 
       <Form.Item label={translate('amount')} name="amount" rules={[{ required: true }]}>
         <InputNumber
           className="moneyInput"
-          min={0}
+          min={0.01}
           controls={false}
           max={maxAmount}
           addonAfter={money.currency_position === 'after' ? money.currency_symbol : undefined}
@@ -61,7 +61,7 @@ export default function PaymentForm({ maxAmount = null, isUpdateForm = false }: 
         ]}
       >
         <SelectAsync
-          entity={'paymentMode'}
+          entity={'paymentmode'}
           displayLabels={['name']}
           withRedirect={true}
           urlToRedirect="/payment/mode"

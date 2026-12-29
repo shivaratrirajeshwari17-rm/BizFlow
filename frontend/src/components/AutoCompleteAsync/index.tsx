@@ -10,14 +10,15 @@ import useLanguage from '@/locale/useLanguage';
 
 export default function AutoCompleteAsync({
   entity,
-  displayLabels,
-  searchFields,
+  displayLabels = ['name'],
+  searchFields = 'name',
   outputValue = '_id',
   redirectLabel = 'Add New',
   withRedirect = false,
   urlToRedirect = '/',
-  value, /// this is for update
-  onChange, /// this is for update
+  placeholder,
+  value,
+  onChange,
 }: any) {
   const translate = useLanguage();
 
@@ -26,9 +27,7 @@ export default function AutoCompleteAsync({
   const [selectOptions, setOptions]: any = useState([]);
   const [currentValue, setCurrentValue]: any = useState(undefined);
 
-  const isUpdating: any = useRef(true);
   const isSearching: any = useRef(false);
-
   const [searching, setSearching]: any = useState(false);
 
   const [valToSearch, setValToSearch]: any = useState('');
@@ -36,28 +35,32 @@ export default function AutoCompleteAsync({
 
   const navigate = useNavigate();
 
-  const handleSelectChange = (newValue: any) => {
-    isUpdating.current = false;
-    // setCurrentValue(value[outputValue] || value); // set nested value or value
-    // onChange(newValue[outputValue] || newValue);
-    if (onChange) {
-      if (newValue) onChange(newValue[outputValue] || newValue);
+  const extractValue = (item: any) => {
+    if (item === undefined || item === null) return undefined;
+    if (typeof item === 'object') {
+      return item[outputValue] ?? item._id;
     }
-    if (newValue === 'redirectURL' && withRedirect) {
-      navigate(urlToRedirect);
-    }
+    return item;
   };
 
-  const handleOnSelect = (value: any) => {
-    setCurrentValue(value[outputValue] || value); // set nested value or value
+  const handleSelectChange = (newValue: any) => {
+    if (newValue === 'redirectURL' && withRedirect) {
+      setCurrentValue(undefined);
+      onChange?.(undefined);
+      navigate(urlToRedirect);
+      return;
+    }
+
+    const resolved = extractValue(newValue);
+    setCurrentValue(resolved);
+    onChange?.(resolved);
   };
 
   const [, cancel]: any = useDebounce(
     () => {
-      //  setState("Typing stopped");
       setDebouncedValue(valToSearch);
     },
-    500,
+    300,
     [valToSearch]
   );
 
@@ -65,10 +68,14 @@ export default function AutoCompleteAsync({
     return await request.search({ entity, options });
   };
 
-  let { onFetch, result, isSuccess, isLoading }: any = useOnFetch();
+  const { onFetch, result, isSuccess, isLoading }: any = useOnFetch();
 
   const labels = (optionField: any) => {
-    return displayLabels.map((x: any) => optionField[x]).join(' ');
+    if (!optionField || typeof optionField !== 'object') return String(optionField ?? '');
+    return displayLabels
+      .map((x: any) => optionField[x])
+      .filter((part: any) => part !== undefined && part !== null && part !== '')
+      .join(' ');
   };
 
   useEffect(() => {
@@ -82,64 +89,87 @@ export default function AutoCompleteAsync({
     return () => {
       cancel();
     };
-  }, [debouncedValue]);
+  }, [debouncedValue, entity, searchFields]);
 
   const onSearch = (searchText: any) => {
     isSearching.current = true;
     setSearching(true);
-    // setOptions([]);
-    // setCurrentValue(undefined);
     setValToSearch(searchText);
   };
 
   useEffect(() => {
     if (isSuccess) {
-      setOptions(result);
-    } else {
+      const next = Array.isArray(result) ? result : [];
+      // Preserve the currently selected option object so its label stays visible
+      // even when the active search query does not include it.
+      setOptions((prev: any[]) => {
+        if (!currentValue) return next;
+        const alreadyPresent = next.some(
+          (opt: any) => String(extractValue(opt)) === String(currentValue)
+        );
+        if (alreadyPresent) return next;
+        const existing = prev.find(
+          (opt: any) => String(extractValue(opt)) === String(currentValue)
+        );
+        return existing ? [existing, ...next] : next;
+      });
       setSearching(false);
-      // setCurrentValue(undefined);
-      // setOptions([]);
+    } else if (!isLoading) {
+      setSearching(false);
     }
-  }, [isSuccess, result]);
+  }, [isSuccess, isLoading, result]);
+
   useEffect(() => {
-    // this for update Form , it's for setField
-    if (value && isUpdating.current) {
-      setOptions([value]);
-      setCurrentValue(value[outputValue] || value); // set nested value or value
-      onChange(value[outputValue] || value);
-      isUpdating.current = false;
+    if (value === undefined || value === null || value === '') {
+      setCurrentValue(undefined);
+      return;
     }
-  }, [value]);
+
+    const resolved = extractValue(value);
+    setCurrentValue(resolved);
+
+    if (typeof value === 'object' && value !== null) {
+      setOptions((prev: any[]) => {
+        const exists = prev.some((opt: any) => String(extractValue(opt)) === String(resolved));
+        return exists ? prev : [value, ...prev];
+      });
+    }
+  }, [value, outputValue]);
 
   return (
     <Select
       loading={isLoading}
       showSearch
       allowClear
-      placeholder={translate('Search')}
+      placeholder={placeholder || translate('Search')}
       defaultActiveFirstOption={false}
       filterOption={false}
-      notFoundContent={searching ? '... Searching' : <Empty />}
+      notFoundContent={searching ? '... Searching' : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />}
       value={currentValue}
       onSearch={onSearch}
       onClear={() => {
-        // setOptions([]);
-        // setCurrentValue(undefined);
         setSearching(false);
+        setValToSearch('');
+        setDebouncedValue('');
+        setCurrentValue(undefined);
+        onChange?.(undefined);
       }}
       onChange={handleSelectChange}
-      style={{ minWidth: '220px' }}
-      // onSelect={handleOnSelect}
+      style={{ width: '100%', minWidth: '180px' }}
     >
-      {selectOptions.map((optionField: any) => (
-        <Select.Option
-          key={optionField[outputValue] || optionField}
-          value={optionField[outputValue] || optionField}
-        >
-          {labels(optionField)}
+      {selectOptions.map((optionField: any) => {
+        const optionVal = extractValue(optionField);
+        return (
+          <Select.Option key={String(optionVal)} value={optionVal}>
+            {labels(optionField)}
+          </Select.Option>
+        );
+      })}
+      {withRedirect && (
+        <Select.Option key="redirectURL" value={addNewValue.value}>
+          {addNewValue.label}
         </Select.Option>
-      ))}
-      {withRedirect && <Select.Option value={addNewValue.value}>{addNewValue.label}</Select.Option>}
+      )}
     </Select>
   );
 }

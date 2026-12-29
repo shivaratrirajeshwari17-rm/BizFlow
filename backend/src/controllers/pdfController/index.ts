@@ -12,8 +12,16 @@ function findChrome() {
   for (const candidate of envCandidates) {
     if (candidate && fs.existsSync(candidate)) return candidate;
   }
-  const macPath = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-  if (fs.existsSync(macPath)) return macPath;
+  const knownPaths = [
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+  ];
+  for (const p of knownPaths) {
+    if (fs.existsSync(p)) return p;
+  }
   const names = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'chrome'];
   for (const name of names) {
     try {

@@ -178,9 +178,14 @@ const request = {
   }): Promise<ApiResponse> => {
     try {
       includeToken();
-      let filter = options.filter ? 'filter=' + options.filter : '';
-      let equal = options.equal ? '&equal=' + options.equal : '';
-      let query = `?${filter}${equal}`;
+      const params = new URLSearchParams();
+      if (options.filter !== undefined && options.filter !== null && options.filter !== '') {
+        params.set('filter', String(options.filter));
+      }
+      if (options.equal !== undefined && options.equal !== null && options.equal !== '') {
+        params.set('equal', String(options.equal));
+      }
+      const query = params.toString() ? `?${params.toString()}` : '';
 
       const response = await axios.get(entity + '/filter' + query);
       successHandler(response, {
@@ -202,11 +207,14 @@ const request = {
   }): Promise<ApiResponse> => {
     try {
       includeToken();
-      let query = '?';
-      for (var key in options) {
-        query += key + '=' + options[key] + '&';
+      const params = new URLSearchParams();
+      for (const key in options) {
+        const val = options[key];
+        if (val !== undefined && val !== null) {
+          params.set(key, String(val));
+        }
       }
-      query = query.slice(0, -1);
+      const query = params.toString() ? `?${params.toString()}` : '';
       const response = await axios.get(entity + '/search' + query);
 
       successHandler(response, {
@@ -228,11 +236,14 @@ const request = {
   }): Promise<ApiResponse> => {
     try {
       includeToken();
-      let query = '?';
-      for (var key in options) {
-        query += key + '=' + options[key] + '&';
+      const params = new URLSearchParams();
+      for (const key in options) {
+        const val = options[key];
+        if (val !== undefined && val !== null && val !== '') {
+          params.set(key, String(val));
+        }
       }
-      query = query.slice(0, -1);
+      const query = params.toString() ? `?${params.toString()}` : '';
 
       const response = await axios.get(entity + '/list' + query);
 
@@ -248,11 +259,14 @@ const request = {
   listAll: async ({ entity, options = {} }: { entity: string; options?: Record<string, unknown> }): Promise<ApiResponse> => {
     try {
       includeToken();
-      let query = '?';
-      for (var key in options) {
-        query += key + '=' + options[key] + '&';
+      const params = new URLSearchParams();
+      for (const key in options) {
+        const val = options[key];
+        if (val !== undefined && val !== null && val !== '') {
+          params.set(key, String(val));
+        }
       }
-      query = query.slice(0, -1);
+      const query = params.toString() ? `?${params.toString()}` : '';
 
       const response = await axios.get(entity + '/listAll' + query);
 
@@ -346,11 +360,14 @@ const request = {
   }): Promise<ApiResponse> => {
     try {
       includeToken();
-      let query = '?';
-      for (var key in options) {
-        query += key + '=' + options[key] + '&';
+      const params = new URLSearchParams();
+      for (const key in options) {
+        const val = options[key];
+        if (val !== undefined && val !== null && val !== '') {
+          params.set(key, String(val));
+        }
       }
-      query = query.slice(0, -1);
+      const query = params.toString() ? `?${params.toString()}` : '';
       const response = await axios.get(entity + '/summary' + query);
 
       successHandler(response, {
