@@ -21,7 +21,7 @@ class SetupError extends Error {
   }
 }
 
-const isInstalled = async () => (await Admin.countDocuments({})) > 0;
+const isInstalled = async () => (await Admin.countDocuments({ removed: false })) > 0;
 
 function loadDefaultSettings(overrides: Record<string, unknown> = {}, settingsDir: string = SETTINGS_DIR) {
   const files = globSync('**/*.json', { cwd: settingsDir, absolute: true });

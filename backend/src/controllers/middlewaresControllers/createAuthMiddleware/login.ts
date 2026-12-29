@@ -15,6 +15,8 @@ const login = async (req: Request, res: Response, { userModel }: { userModel: st
   const objectSchema = Joi.object({
     email: Joi.string()
       .email({ tlds: { allow: true } })
+      .lowercase()
+      .trim()
       .required(),
     password: Joi.string().required(),
   });
@@ -30,7 +32,7 @@ const login = async (req: Request, res: Response, { userModel }: { userModel: st
     });
   }
 
-  const user = await UserModel.findOne({ email: email, removed: false });
+  const user = await UserModel.findOne({ email: value.email, removed: false });
 
   // console.log(user);
   if (!user)
@@ -53,7 +55,7 @@ const login = async (req: Request, res: Response, { userModel }: { userModel: st
   authUser(req, res, {
     user,
     databasePassword,
-    password,
+    password: value.password,
     UserPasswordModel,
   });
 };

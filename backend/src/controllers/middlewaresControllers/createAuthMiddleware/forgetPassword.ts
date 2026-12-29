@@ -29,10 +29,12 @@ const forgetPassword = async (req: Request, res: Response, { userModel }: { user
   const objectSchema = Joi.object({
     email: Joi.string()
       .email({ tlds: { allow: true } })
+      .lowercase()
+      .trim()
       .required(),
   });
 
-  const { error } = objectSchema.validate({ email });
+  const { error, value } = objectSchema.validate({ email });
   if (error) {
     return res.status(409).json({
       success: false,
@@ -43,7 +45,7 @@ const forgetPassword = async (req: Request, res: Response, { userModel }: { user
     });
   }
 
-  const user = await User.findOne({ email: email, removed: false });
+  const user = await User.findOne({ email: value.email, removed: false });
 
   // Keep the public response identical whether or not the address is registered.
   if (!user) return respondResetRequested(res);
@@ -71,7 +73,7 @@ const forgetPassword = async (req: Request, res: Response, { userModel }: { user
 
   try {
     await sendMail({
-      email,
+      email: value.email,
       name: user.name,
       link,
       subject: 'Reset your password | BizFlow',
