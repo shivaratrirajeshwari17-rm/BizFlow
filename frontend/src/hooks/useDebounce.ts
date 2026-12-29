@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import useTimeoutFn from './useTimeoutFn';
 
 export default function useDebounce<T extends (...args: any[]) => any>(
@@ -8,6 +8,10 @@ export default function useDebounce<T extends (...args: any[]) => any>(
 ) {
   const [isReady, cancel, reset] = useTimeoutFn(fn, ms);
 
-  // keep simple: return tuple
+  useEffect(() => {
+    reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+
   return [isReady, cancel, reset] as const;
 }

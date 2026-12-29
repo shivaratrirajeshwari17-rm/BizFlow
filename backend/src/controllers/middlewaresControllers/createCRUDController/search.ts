@@ -3,34 +3,27 @@ import type { Request, Response } from 'express';
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const search = async (Model: any, req: Request, res: Response) => {
-  // console.log(req.query.fields)
-  // if (req.query.q === undefined || req.query.q.trim() === '') {
-  //   return res
-  //     .status(202)
-  //     .json({
-  //       success: false,
-  //       result: [],
-  //       message: 'No document found by this request',
-  //     })
-  //     .end();
-  // }
-  const fieldsArray = req.query.fields ? String(req.query.fields).split(',') : ['name'];
+  const rawQuery = String(req.query.q ?? '').trim();
+  const fieldsArray = req.query.fields
+    ? String(req.query.fields)
+        .split(',')
+        .map((f) => f.trim())
+        .filter(Boolean)
+    : ['name'];
 
-  const fields: { $or: Array<Record<string, unknown>> } = { $or: [] };
+  const filter: Record<string, unknown> = { removed: false };
 
-  for (const field of fieldsArray) {
-    fields.$or.push({
-      [field]: { $regex: new RegExp(escapeRegExp(String(req.query.q ?? '')), 'i') },
-    });
+  if (rawQuery !== '') {
+    const regex = new RegExp(escapeRegExp(rawQuery), 'i');
+    filter.$or = fieldsArray.map((field) => ({ [field]: { $regex: regex } }));
   }
-  // console.log(fields)
 
-  let results = await Model.find({
-    ...fields,
-  })
+  const limitParam = Number(req.query.limit);
+  const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 100) : 50;
 
-    .where('removed', false)
-    .limit(20)
+  const results = await Model.find(filter)
+    .sort({ created: -1, _id: -1 })
+    .limit(limit)
     .exec();
 
   if (results.length >= 1) {
@@ -39,16 +32,16 @@ const search = async (Model: any, req: Request, res: Response) => {
       result: results,
       message: 'Successfully found all documents',
     });
-  } else {
-    return res
-      .status(202)
-      .json({
-        success: false,
-        result: [],
-        message: 'No document found by this request',
-      })
-      .end();
   }
+
+  return res
+    .status(202)
+    .json({
+      success: false,
+      result: [],
+      message: 'No document found by this request',
+    })
+    .end();
 };
 
 module.exports = search;

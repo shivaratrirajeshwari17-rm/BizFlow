@@ -1,7 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 
 import { request } from '@/request';
-import useOnFetch from '@/hooks/useOnFetch';
 import useDebounce from '@/hooks/useDebounce';
 import { useNavigate } from 'react-router-dom';
 
@@ -26,22 +25,81 @@ export default function AutoCompleteAsync({
 
   const [selectOptions, setOptions]: any = useState([]);
   const [currentValue, setCurrentValue]: any = useState(undefined);
+  const [isLoading, setIsLoading] = useState(false);
+  const [searching, setSearching] = useState(false);
 
-  const isSearching: any = useRef(false);
-  const [searching, setSearching]: any = useState(false);
+  const [valToSearch, setValToSearch] = useState('');
+  const [debouncedValue, setDebouncedValue] = useState('');
+  const requestIdRef = useRef(0);
+  const currentValueRef = useRef<any>(undefined);
 
-  const [valToSearch, setValToSearch]: any = useState('');
-  const [debouncedValue, setDebouncedValue]: any = useState('');
+  useEffect(() => {
+    currentValueRef.current = currentValue;
+  }, [currentValue]);
 
   const navigate = useNavigate();
 
-  const extractValue = (item: any) => {
-    if (item === undefined || item === null) return undefined;
-    if (typeof item === 'object') {
-      return item[outputValue] ?? item._id;
-    }
-    return item;
+  const extractValue = useCallback(
+    (item: any) => {
+      if (item === undefined || item === null) return undefined;
+      if (typeof item === 'object') {
+        return item[outputValue] ?? item._id;
+      }
+      return item;
+    },
+    [outputValue]
+  );
+
+  const labels = (optionField: any) => {
+    if (!optionField || typeof optionField !== 'object') return String(optionField ?? '');
+    return displayLabels
+      .map((x: any) => optionField[x])
+      .filter((part: any) => part !== undefined && part !== null && part !== '')
+      .join(' ');
   };
+
+  const fetchOptions = useCallback(
+    async (query: string) => {
+      const reqId = ++requestIdRef.current;
+      setIsLoading(true);
+      try {
+        const res = await request.search({
+          entity,
+          options: {
+            q: query,
+            fields: searchFields,
+          },
+        });
+        // Ignore stale out-of-order responses
+        if (reqId !== requestIdRef.current) return;
+
+        const next = res?.success && Array.isArray(res.result) ? res.result : [];
+        // Keep the selected option visible even if the active filter hides it
+        setOptions((prev: any[]) => {
+          const activeVal = currentValueRef.current;
+          if (!activeVal) return next;
+          const alreadyPresent = next.some(
+            (opt: any) => String(extractValue(opt)) === String(activeVal)
+          );
+          if (alreadyPresent) return next;
+          const existing = prev.find(
+            (opt: any) => String(extractValue(opt)) === String(activeVal)
+          );
+          return existing ? [existing, ...next] : next;
+        });
+      } catch {
+        if (reqId === requestIdRef.current) {
+          setOptions([]);
+        }
+      } finally {
+        if (reqId === requestIdRef.current) {
+          setIsLoading(false);
+          setSearching(false);
+        }
+      }
+    },
+    [entity, searchFields, extractValue]
+  );
 
   const handleSelectChange = (newValue: any) => {
     if (newValue === 'redirectURL' && withRedirect) {
@@ -64,60 +122,25 @@ export default function AutoCompleteAsync({
     [valToSearch]
   );
 
-  const asyncSearch = async (options: any) => {
-    return await request.search({ entity, options });
-  };
-
-  const { onFetch, result, isSuccess, isLoading }: any = useOnFetch();
-
-  const labels = (optionField: any) => {
-    if (!optionField || typeof optionField !== 'object') return String(optionField ?? '');
-    return displayLabels
-      .map((x: any) => optionField[x])
-      .filter((part: any) => part !== undefined && part !== null && part !== '')
-      .join(' ');
-  };
-
   useEffect(() => {
-    const options = {
-      q: debouncedValue,
-      fields: searchFields,
-    };
-    const callback = asyncSearch(options);
-    onFetch(callback);
-
+    fetchOptions(debouncedValue);
     return () => {
       cancel();
     };
-  }, [debouncedValue, entity, searchFields]);
+  }, [debouncedValue, fetchOptions]);
 
-  const onSearch = (searchText: any) => {
-    isSearching.current = true;
+  const onSearch = (searchText: string) => {
     setSearching(true);
     setValToSearch(searchText);
   };
 
-  useEffect(() => {
-    if (isSuccess) {
-      const next = Array.isArray(result) ? result : [];
-      // Preserve the currently selected option object so its label stays visible
-      // even when the active search query does not include it.
-      setOptions((prev: any[]) => {
-        if (!currentValue) return next;
-        const alreadyPresent = next.some(
-          (opt: any) => String(extractValue(opt)) === String(currentValue)
-        );
-        if (alreadyPresent) return next;
-        const existing = prev.find(
-          (opt: any) => String(extractValue(opt)) === String(currentValue)
-        );
-        return existing ? [existing, ...next] : next;
-      });
-      setSearching(false);
-    } else if (!isLoading) {
-      setSearching(false);
+  // Always refresh the latest list when the dropdown opens so newly created
+  // records appear immediately without a page reload or re-login.
+  const handleOpenChange = (open: boolean) => {
+    if (open) {
+      fetchOptions(valToSearch);
     }
-  }, [isSuccess, isLoading, result]);
+  };
 
   useEffect(() => {
     if (value === undefined || value === null || value === '') {
@@ -134,7 +157,7 @@ export default function AutoCompleteAsync({
         return exists ? prev : [value, ...prev];
       });
     }
-  }, [value, outputValue]);
+  }, [value, extractValue]);
 
   return (
     <Select
@@ -144,15 +167,17 @@ export default function AutoCompleteAsync({
       placeholder={placeholder || translate('Search')}
       defaultActiveFirstOption={false}
       filterOption={false}
-      notFoundContent={searching ? '... Searching' : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />}
+      notFoundContent={searching || isLoading ? '... Searching' : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />}
       value={currentValue}
       onSearch={onSearch}
+      onOpenChange={handleOpenChange}
       onClear={() => {
         setSearching(false);
         setValToSearch('');
         setDebouncedValue('');
         setCurrentValue(undefined);
         onChange?.(undefined);
+        fetchOptions('');
       }}
       onChange={handleSelectChange}
       style={{ width: '100%', minWidth: '180px' }}
