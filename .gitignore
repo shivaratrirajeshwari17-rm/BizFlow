@@ -37,3 +37,4 @@ Thumbs.db
 # Migration artifacts
 migration/backups/
 migration/baseline/
+temp.env
